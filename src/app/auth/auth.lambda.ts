@@ -12,8 +12,6 @@ import { OpenKlantApi } from '../../shared/OpenKlantApi';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
 import { verIdAuthenticatorFromEnv } from '../../shared/VerIdFromEnv';
 
-// --- Dev-only import ---
-
 const dynamoDBClient = new DynamoDBClient({ region: process.env.AWS_REGION });
 
 let OIDC: OpenIDConnect | undefined = undefined;
@@ -41,6 +39,7 @@ async function init() {
   haalCentraalApi = new HaalCentraalApi({
     apiclient: haalCentraalApiClient,
     baseUrl: haalCentraalValues.HAAL_CENTRAAL_BASE_URL,
+
   });
 
   if (process.env.CONTACTGEGEVENS_LIVE === 'True') {

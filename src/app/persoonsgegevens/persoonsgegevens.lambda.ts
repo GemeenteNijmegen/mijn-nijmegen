@@ -28,6 +28,7 @@ async function init() {
     'HAAL_CENTRAAL_BASE_URL',
   ]);
   const haalCentraalApiClient = new ApiClientV2({
+    timeout: 4000,
     apikey: {
       header: 'X-API-KEY',
       keyArn: haalCentraalValues.HAAL_CENTRAAL_API_KEY_ARN,
