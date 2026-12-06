@@ -89,7 +89,7 @@ export class ApiClient {
           ...config.headers,
           ...headers,
         },
-        timeout: this.options?.timeout,
+        timeout: this.options?.timeout ?? 2000,
       });
       console.timeEnd('request to ' + withoutQuery(endpoint));
       return response.data;
