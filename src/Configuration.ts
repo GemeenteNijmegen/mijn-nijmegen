@@ -165,7 +165,8 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     monitorLoginPage: false,
     useGemachtigd: true,
     gemachtigdePortaalGatewayHost: 'gemachtigd-api.mijn.mijn-dev.csp-nijmegen.nl',
-    useYiviVerId: true,
+    useYiviVerId: false,
+    useYiviSignicat: false,
   },
   acceptance: {
     branch: 'acceptance',
@@ -182,7 +183,8 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     useZakenFromAggregatorAPI: true,
     mijnProductenLive: true,
     logLevel: 'DEBUG',
-    useYiviVerId: true,
+    useYiviVerId: false,
+    useYiviSignicat: false,
   },
   production: {
     branch: 'production',
