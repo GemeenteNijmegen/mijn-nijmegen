@@ -1,5 +1,5 @@
 import { GemeenteNijmegenCdkApp } from '@gemeentenijmegen/projen-project-type';
-import { Transform, TypeScriptModuleResolution } from 'projen/lib/javascript';
+import { Transform } from 'projen/lib/javascript';
 
 const project = new GemeenteNijmegenCdkApp({
   cdkVersion: '2.22.0',
@@ -123,8 +123,6 @@ const project = new GemeenteNijmegenCdkApp({
   },
   tsconfigDev: {
     compilerOptions: {
-      module: 'Node16',
-      moduleResolution: TypeScriptModuleResolution.NODE16,
       esModuleInterop: true,
       allowSyntheticDefaultImports: true,
     },
