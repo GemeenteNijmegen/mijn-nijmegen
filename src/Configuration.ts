@@ -165,7 +165,8 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     monitorLoginPage: false,
     useGemachtigd: true,
     gemachtigdePortaalGatewayHost: 'gemachtigd-api.mijn.mijn-dev.csp-nijmegen.nl',
-    useYiviVerId: true,
+    useYiviVerId: false,
+    useYiviSignicat: false,
   },
   acceptance: {
     branch: 'acceptance',
@@ -182,7 +183,8 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     useZakenFromAggregatorAPI: true,
     mijnProductenLive: true,
     logLevel: 'DEBUG',
-    useYiviVerId: true,
+    useYiviVerId: false,
+    useYiviSignicat: false,
   },
   production: {
     branch: 'production',
@@ -197,7 +199,8 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     zakenUseSubmissions: true,
     useZakenFromAggregatorAPI: true,
     nodeOptions: '--no-deprecation', // Too much noise cased by DEP0169 error in node v24.
-    useYiviVerId: true,
+    useYiviVerId: false,
+    useYiviSignicat: false,
   },
 };
 
