@@ -8,6 +8,7 @@
     ".github/workflows/emergency.yml",
     ".github/workflows/pull-request-lint.yml",
     ".github/workflows/release.yml",
+    ".github/workflows/self-mutation.yml",
     ".github/workflows/upgrade-development.yml",
     ".gitignore",
     ".npmignore",

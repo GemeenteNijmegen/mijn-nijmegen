@@ -123,8 +123,8 @@ const project = new GemeenteNijmegenCdkApp({
   },
   tsconfigDev: {
     compilerOptions: {
-      module: 'CommonJS',
-      moduleResolution: TypeScriptModuleResolution.NODE,
+      module: 'Node16',
+      moduleResolution: TypeScriptModuleResolution.NODE16,
       esModuleInterop: true,
       allowSyntheticDefaultImports: true,
     },
@@ -144,7 +144,7 @@ const project = new GemeenteNijmegenCdkApp({
 
 // @gemeentenijmegen/apiclient pins an exact axios version, which stops npm from
 // deduping it with our own axios dependency and breaks axios-mock-adapter in tests.
-project.package.addPackageResolutions('axios@^1.20.0');
+project.package.addPackageResolutions('axios@$axios');
 
 const previewCmd = 'ts-node -P tsconfig.json --transpile-only -r ./src/preview/mustache-register.js';
 
