@@ -1,6 +1,6 @@
 export const loginData = {
   title: 'Inloggen',
-  showGroupNames: true,
+  showGroupNames: true, // false only applies when there is only one group
   authMethodGroups: [
     {
       groupName: 'Voor mezelf',
