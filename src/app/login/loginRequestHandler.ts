@@ -12,7 +12,7 @@ import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
 
 interface LoginRequestHandlerProps {
   /**
-   * General oidcScope. Will be concatenated with `digidScope` or `yiviScope`
+   * General oidcScope. Will be concatenated with `digidScope` or `eHerkenningScope`
    */
   oidcScope: string;
 
@@ -22,29 +22,9 @@ interface LoginRequestHandlerProps {
   digidScope?: string;
 
   /**
-   * Scope param for Yivi. Concatenated with `oidcScope`. Setting this implies yivi is in active
-   */
-  yiviScope?: string;
-
-  /**
-   * BSN attribbute for Yivi. Concatenated with `oidcScope`.
-   */
-  yiviBsnAttribute?: string;
-
-  /**
-   * Conditional disclosure scope for Yivi. Concatenated with `oidcScope`.
-   */
-  yiviCondisconScope?: string;
-
-  /**
    * Scope param for eherkenning. Concatenated with `oidcScope`. Setting this implies eherkenning is active
    */
   eHerkenningScope?: string;
-
-  /**
-   * Feature flag to incicate if we need to enable conditional disclosure with kvk and bsn
-   */
-  useYiviKvk?: boolean;
 
   /**
    * Feature flag to indicate if we need to enable the gemachtigde functionality
@@ -52,13 +32,7 @@ interface LoginRequestHandlerProps {
   useGemachtigd?: boolean;
 
   /**
-   * Feature flag for Yivi via Signicat. When false the Yivi login option is hidden
-   * and `method=yivi` is rejected. Undefined means enabled.
-   */
-  useYiviSignicatEnabled?: boolean;
-
-  /**
-   * When set (the VerID feature flag is on), the Yivi button logs in via VerID instead of Signicat
+   * When set (the VerID feature flag is on), the Yivi button is shown and logs in via VerID
    */
   verIdAuthenticator?: VerIdAuthenticator;
 
@@ -116,7 +90,7 @@ export class LoginRequestHandler {
   }
 
   private yiviEnabled() {
-    return !!this.config.verIdAuthenticator || (!!this.config.yiviScope && this.config.useYiviSignicatEnabled !== false);
+    return !!this.config.verIdAuthenticator;
   }
 
   private addAuthMethods(): AuthMethod[] {
@@ -175,7 +149,7 @@ export class LoginRequestHandler {
 
   private async setupAuthenticationRedirect(session: Session, method: string) {
     if (method === 'yivi' && !this.yiviEnabled()) {
-      // Yivi was switched off while the user had the login page open: show the page again without it
+      // Yivi is switched off or VerID could not be set up, the user may still have the login page open: show the page again without it
       logger.warn('Yivi login requested but Yivi is disabled, back to login');
       return Response.redirect('/login');
     }
@@ -202,19 +176,6 @@ export class LoginRequestHandler {
 
     let loginUrl = undefined;
     switch (method) {
-      case 'yivi':
-        const yiviScope = [baseOidcScope, this.config.yiviScope];
-        if (this.config?.useYiviKvk) {
-          // Feature flag
-          yiviScope.push(this.config.yiviCondisconScope ?? '');
-        } else {
-          yiviScope.push(this.config.yiviBsnAttribute ?? '');
-        }
-        loginUrl = await this.config.oidc.getLoginUrl(
-          state,
-          yiviScope.join(' '),
-        );
-        break;
       case 'digid':
         loginUrl = await this.config.oidc.getLoginUrl(
           state,

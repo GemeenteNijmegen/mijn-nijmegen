@@ -1,8 +1,8 @@
 # Inloggen met Yivi via VerID
 
-Als `USE_YIVI_VERID=true` en de VeridAuthenticationClient inclusief configuratie correct is, loopt de Yivi-login via VerID in plaats van Signicat. Dit is een OAuth authorization code flow met PKCE (S256). De library `@ver-id/node-client` genereert zelf de `state` en de `code_verifier` en bewaart de verifier in de VERID_CACHE_TABLE, zodat de login- en auth-lambda hem allebei kunnen gebruiken.
+Als `USE_YIVI_VERID=true` en de VeridAuthenticationClient inclusief configuratie correct is, loopt de Yivi-login via VerID. Dit is een OAuth authorization code flow met PKCE (S256). De library `@ver-id/node-client` genereert zelf de `state` en de `code_verifier` en bewaart de verifier in de VERID_CACHE_TABLE, zodat de login- en auth-lambda hem allebei kunnen gebruiken.
 
-Cold start login/auth lambda: verIdAuthenticatorFromEnv() bouwt de client (issuer, clientId, secret uit Secrets Manager, redirectUri, DynamoDBCacheManager TTL 600s).Mislukt dit, dan valt Yivi terug op Signicat (of wordt verborgen).
+Cold start login/auth lambda: verIdAuthenticatorFromEnv() bouwt de client (issuer, clientId, secret uit Secrets Manager, redirectUri, DynamoDBCacheManager TTL 600s). Mislukt dit, dan wordt de Yivi-login verborgen; DigiD en eHerkenning blijven werken.
 
 ```mermaid
 sequenceDiagram
@@ -34,8 +34,8 @@ sequenceDiagram
 
 | Stap | Situatie | Resultaat |
 |------|----------|-----------|
-| Opstart | Flag uit of VerID-client niet op te zetten | Geen authenticator: Yivi via Signicat (of verborgen) |
-| /login | `method=yivi` terwijl Yivi uit staat | 302 naar `/login` |
+| Opstart | Flag uit of VerID-client niet op te zetten | Inloggen met ID wallet verborgen |
+| /login | `method=yivi` terwijl Yivi uit staat of VerID niet beschikbaar is | 302 naar `/login` |
 | /login | `createSession` faalt (intent geweigerd, VerID onbereikbaar) | 503-foutpagina, niets gecached |
 | /auth | `?error=` in de callback (geannuleerd) | 302 naar `/login` |
 | /auth | Geen sessiecookie / sessie niet gevonden | 302 naar `/login` |

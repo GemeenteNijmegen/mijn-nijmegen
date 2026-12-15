@@ -114,13 +114,7 @@ export interface Configuration {
   readonly gemachtigdePortaalGatewayHost?: string;
 
   /**
-   * Feature flag: show Yivi via Signicat on the login page
-   * @default true
-   */
-  readonly useYiviSignicat?: boolean;
-
-  /**
-   * Feature flag: the Yivi button logs in via VerID (multi wallet), takes precedence over useYiviSignicat
+   * Feature flag: show the Yivi button on the login page, it logs in via VerID (multi wallet)
    * @default false
    */
   readonly useYiviVerId?: boolean;

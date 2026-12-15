@@ -7,7 +7,6 @@ import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { ApiClient } from '../../../shared/ApiClient';
 import { HaalCentraalApi } from '../../../shared/HaalCentraalApi';
-import { Organisation, Person } from '../../../shared/User';
 import { AuthRequestHandler, AuthRequestHandlerProps } from '../AuthRequestHandler';
 
 // Package import openid-client does not work to module stuff.
@@ -23,11 +22,6 @@ interface IDToken {
 const scopesAndAttributes = {
   digidScope: 'idp_scoping:digid',
   eherkenningScope: 'idp_scoping:eherkenning',
-  yiviScope: 'idp_scoping:yivi',
-  yiviBsnAttribute: 'pbdf.gemeente.personalData.bsn',
-  yiviKvkNumberAttribute: 'pbdf.signicat.kvkTradeRegister.kvkNumber',
-  yiviKvkNameAttribute: 'pbdf.signicat.kvkTradeRegister.name',
-  useYiviKvk: true,
 };
 
 function mockedOidcClient(authorized = true) {
@@ -160,8 +154,8 @@ describe('Yivi logins via VerID', () => {
     expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
   });
 
-  test.each([['digid', undefined], ['yivi', undefined]])('a %s session started with Signicat stays with Signicat when VerID is configured', async (method, provider) => {
-    setupSession(method, provider);
+  test('a digid session started with Signicat stays with Signicat when VerID is configured', async () => {
+    setupSession('digid');
     const oidc = mockedOidcClient(true);
     const verId = { finish: jest.fn() };
     await handlerWith(verId, oidc).handleRequest();
@@ -366,174 +360,12 @@ describe('DigiD logins', () => {
 });
 
 
-describe('Yivi logins', () => {
-  const dynamoDBClient = new DynamoDBClient({ region: 'eu-west-1' });
-  const handlerAttributes: AuthRequestHandlerProps = {
-    cookies: `session=${sessionId}`,
-    fullUrl: new URL('https://localhost/abc?state=12345&code=abcdef'),
-    dynamoDBClient,
-    haalCentraalApi: new HaalCentraalApi({ baseUrl: 'https://localhost', apiclient: apiClient }),
-    OpenIdConnect: OIDC,
-    ...scopesAndAttributes,
-  };
-  const handler = new AuthRequestHandler(handlerAttributes);
-
-  test('Can login with bsn', async () => {
-    const claims: IDToken = {
-      aud: 'test',
-      exp: 123,
-      iat: 123,
-      iss: 'test',
-      sub: 'test',
-      ['pbdf.gemeente.personalData.bsn']: '900070341',
-    };
-    const result = {
-      claims: claims,
-      scopes: ['openid', 'idp_scoping:yivi', 'condisconscopewithbase64isignored'],
-    };
-    const user = handler.userFromAuthResult(result);
-    expect(user.identifier).toBe('900070341');
-    expect(user).toBeInstanceOf(Person);
-  });
-
-  test('Can login with kvk', async () => {
-    const claims: IDToken = {
-      aud: 'test',
-      exp: 123,
-      iat: 123,
-      iss: 'test',
-      sub: 'test',
-      ['pbdf.signicat.kvkTradeRegister.kvkNumber']: '123456',
-      ['pbdf.signicat.kvkTradeRegister.name']: 'test company',
-    };
-    const result = {
-      claims: claims,
-      scopes: ['openid', 'idp_scoping:yivi', 'condisconscopewithbase64isignored'],
-    };
-    const user = handler.userFromAuthResult(result);
-    expect(user.identifier).toBe('123456');
-    expect(user).toBeInstanceOf(Organisation);
-  });
-
-  test('Cannot login without kvk name', async () => {
-    const claims: IDToken = {
-      aud: 'test',
-      exp: 123,
-      iat: 123,
-      iss: 'test',
-      sub: 'test',
-      ['pbdf.signicat.kvkTradeRegister.kvkNumber']: '123456',
-    };
-    const result = {
-      claims: claims,
-      scopes: ['openid', 'idp_scoping:yivi', 'condisconscopewithbase64isignored'],
-    };
-    expect(() => {
-      handler.userFromAuthResult(result);
-    }).toThrow();
-  });
-
-  test('Can login without bsn in claims', async () => {
-    const claims: IDToken = {
-      aud: 'test',
-      exp: 123,
-      iat: 123,
-      iss: 'test',
-      sub: 'test',
-    };
-    const result = {
-      claims: claims,
-      scopes: ['openid', 'idp_scoping:yivi'],
-    };
-    expect(() => { handler.userFromAuthResult(result); }).toThrow();
-  });
-
-
-  test('bsn from yivi claims', () => {
-    const claims = {
-      'sub': 'test',
-      'aud': 'cleintid',
-      'iss': 'test',
-      'exp': 234,
-      'iat': 234,
-      'pbdf.gemeente.personalData.bsn': '900026236',
-    };
-    const result = {
-      claims: claims,
-      scopes: ['openid', 'idp_scoping:yivi'],
-    };
-    handler.bsnFromYiviLogin(result);
-  });
-
-
-  test('kvk number and name form claims', () => {
-    const claims = {
-      'sub': 'test',
-      'iss': 'test',
-      'aud': 'test',
-      'exp': 123,
-      'iat': 123,
-      'pbdf.signicat.kvkTradeRegister.name': 'ZelfIngevuld',
-      'pbdf.signicat.kvkTradeRegister.kvkNumber': '69599084',
-    };
-    const result = {
-      claims: claims,
-      scopes: ['openid', 'idp_scoping:yivi'],
-    };
-    handler.kvkFromYiviLogin(result);
-  });
-
-});
-
-
-describe('Yivi logins (kvk feature flag off)', () => {
-  const dynamoDBClient = new DynamoDBClient({ region: 'eu-west-1' });
-  const handlerAttributes: AuthRequestHandlerProps = {
-    cookies: `session=${sessionId}`,
-    fullUrl: new URL('https://localhost/abc?state=12345&code=abcdef'),
-    dynamoDBClient,
-    haalCentraalApi: new HaalCentraalApi({ baseUrl: 'https://localhost', apiclient: apiClient }),
-    OpenIdConnect: OIDC,
-    ...scopesAndAttributes,
-    useYiviKvk: false,
-  };
-  const handler = new AuthRequestHandler(handlerAttributes);
-
-  test('Can login with bsn', async () => {
-    const claims: IDToken = {
-      aud: 'test',
-      exp: 123,
-      iat: 123,
-      iss: 'test',
-      sub: 'test',
-      ['pbdf.gemeente.personalData.bsn']: '900070341',
-    };
-
-    const result = {
-      claims: claims,
-      scopes: ['openid', 'idp_scoping:yivi', 'condisconscopewithbase64isignored'],
-    };
-    const user = handler.userFromAuthResult(result);
-    expect(user.identifier).toBe('900070341');
-    expect(user).toBeInstanceOf(Person);
-  });
-
-  test('Cannot login with kvk', async () => {
-    const claims: IDToken = {
-      aud: 'test',
-      exp: 123,
-      iat: 123,
-      iss: 'test',
-      sub: 'test',
-      ['pbdf.signicat.kvkTradeRegister.kvkNumber']: '123456',
-      ['pbdf.signicat.kvkTradeRegister.name']: 'test company',
-    };
-    const result = {
-      claims: claims,
-      scopes: 'openid idp_scoping:yivi pbdf.signicat.kvkTradeRegister.kvkNumber pbdf.signicat.kvkTradeRegister.name'.split(' '),
-    };
-    expect(() => { handler.userFromAuthResult(result); }).toThrow();
-  });
+test('a Signicat login with the yivi scope is refused', () => {
+  const handler = handlerWith(undefined);
+  expect(() => handler.userFromAuthResult({
+    claims: { 'aud': 'test', 'exp': 123, 'iat': 123, 'iss': 'test', 'sub': 'test', 'pbdf.gemeente.personalData.bsn': '900070341' },
+    scopes: ['openid', 'idp_scoping:yivi'],
+  })).toThrow('Unsupported authentication method');
 });
 
 describe('eHerkenning logins', () => {

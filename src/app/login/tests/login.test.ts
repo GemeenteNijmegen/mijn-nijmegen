@@ -52,95 +52,38 @@ describe('Test login page and urls', () => {
     expect(result.statusCode).toBe(200);
   });
 
-  test('Return login page with yivi link', async () => {
-    const loginRequestHandler = new LoginRequestHandler({
-      digidScope: 'idp_scoping:digid',
-      oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
-      yiviBsnAttribute: 'bsn',
-      oidc: mockedOidcClient(),
-    });
-    const redirect = await loginRequestHandler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
-    expect(redirect.headers?.Location).toMatch(encodeURIComponent('idp_scoping:yivi'));
-    expect(redirect.headers?.Location).toMatch(encodeURIComponent('bsn'));
-    const result = await loginRequestHandler.handleRequest(requestParams(''), dynamoDBClient);
-    expect(result.body).toMatch('Inloggen met Yivi');
-    if (result.body) {
-      fs.writeFile(path.join(__dirname, 'output', 'test-yivi.html'), result.body.replace(new RegExp('href="/static', 'g'), 'href="../../../static-resources/static'), () => { });
-    }
-  });
+  describe('Yivi without VerID', () => {
+    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid' };
 
-  test('Return auth url with yivi link (conditional disclosure)', async () => {
-    const loginRequestHandler = new LoginRequestHandler({
-      digidScope: 'idp_scoping:digid',
-      oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
-      yiviCondisconScope: 'condiscon',
-      useYiviKvk: true,
-      oidc: mockedOidcClient(),
-    });
-    const redirect = await loginRequestHandler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
-    expect(redirect.headers?.Location).toMatch(encodeURIComponent('idp_scoping:yivi'));
-    expect(redirect.headers?.Location).toMatch('condiscon');
-    const result = await loginRequestHandler.handleRequest(requestParams(''), dynamoDBClient);
-    expect(result.body).toMatch('Inloggen met Yivi');
-    if (result.body) {
-      fs.writeFile(path.join(__dirname, 'output', 'test.html'), result.body.replace(new RegExp('href="/static', 'g'), 'href="../../../static-resources/static'), () => { });
-    }
-  });
-
-  describe('useYiviSignicat feature flag', () => {
-    const yiviProps = {
-      digidScope: 'idp_scoping:digid',
-      oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
-      yiviBsnAttribute: 'bsn',
-    };
-
-    test('hides the yivi button when useYiviSignicatEnabled is false', async () => {
-      const handler = new LoginRequestHandler({ ...yiviProps, useYiviSignicatEnabled: false, oidc: mockedOidcClient() });
+    test('hides the yivi button', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
       const result = await handler.handleRequest(requestParams(''), dynamoDBClient);
       expect(result.body).not.toMatch('method=yivi');
       expect(result.body).toMatch('method=digid');
     });
 
-    test('redirects method=yivi back to the login page when useYiviSignicatEnabled is false', async () => {
-      const handler = new LoginRequestHandler({ ...yiviProps, useYiviSignicatEnabled: false, oidc: mockedOidcClient() });
+    test('redirects method=yivi back to the login page and never to Signicat', async () => {
+      const oidc = mockedOidcClient();
+      const handler = new LoginRequestHandler({ ...props, oidc });
       const result = await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
       expect(result.statusCode).toBe(302);
       expect(result.headers?.Location).toBe('/login');
-    });
-
-    test.each([true, undefined])('shows yivi when useYiviSignicatEnabled is %s', async (enabled) => {
-      const handler = new LoginRequestHandler({ ...yiviProps, useYiviSignicatEnabled: enabled, oidc: mockedOidcClient() });
-      const result = await handler.handleRequest(requestParams(''), dynamoDBClient);
-      expect(result.body).toMatch('method=yivi');
-    });
-
-    test('hides yivi when disabled even with useYiviKvk', async () => {
-      const handler = new LoginRequestHandler({
-        ...yiviProps,
-        yiviCondisconScope: 'condiscon',
-        useYiviKvk: true,
-        useYiviSignicatEnabled: false,
-        oidc: mockedOidcClient(),
-      });
-      const result = await handler.handleRequest(requestParams(''), dynamoDBClient);
-      expect(result.body).not.toMatch('method=yivi');
+      expect(oidc.getLoginUrl).not.toHaveBeenCalled();
+      expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
     });
   });
 
   describe('Yivi via VerID', () => {
     const verId: any = { start: jest.fn() };
-    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid', yiviScope: 'idp_scoping:yivi', yiviBsnAttribute: 'bsn' };
+    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid' };
 
     beforeEach(() => {
       verId.start.mockResolvedValue({ url: 'https://verid.example.com/authorize?state=verid-state', state: 'verid-state' });
     });
 
-    test('the single yivi button logs in via VerID, even when yivi via Signicat is switched off', async () => {
+    test('the yivi button logs in via VerID', async () => {
       const oidc = mockedOidcClient();
-      const handler = new LoginRequestHandler({ ...props, useYiviSignicatEnabled: false, verIdAuthenticator: verId, oidc });
+      const handler = new LoginRequestHandler({ ...props, verIdAuthenticator: verId, oidc });
       const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
       expect(page.body).toMatch('method=yivi');
 
@@ -160,7 +103,7 @@ describe('Test login page and urls', () => {
 
     test('does not store a provider for logins via Signicat', async () => {
       const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
-      await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
+      await handler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
       expect(JSON.stringify(ddbMock.commandCalls(PutItemCommand)[0].args[0].input)).not.toContain('provider');
     });
 
@@ -180,21 +123,10 @@ describe('Test login page and urls', () => {
     });
   });
 
-  test('Return login page without yivi link', async () => {
-    const loginRequestHandler = new LoginRequestHandler({
-      digidScope: 'idp_scoping:digid',
-      oidcScope: 'openid',
-      oidc: mockedOidcClient(),
-    });
-    const result = await loginRequestHandler.handleRequest(requestParams(''), dynamoDBClient);
-    expect(result.body).not.toMatch(('method=yivi'));
-  });
-
   test('Return auth url with digid loa high', async () => {
     const loginRequestHandler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid service:DigiD_Hoog',
       oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
       oidc: mockedOidcClient(),
     });
     const result = await loginRequestHandler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
@@ -205,7 +137,6 @@ describe('Test login page and urls', () => {
     const loginRequestHandler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid service:DigiD_Midden',
       oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
       oidc: mockedOidcClient(),
     });
     const result = await loginRequestHandler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
@@ -217,7 +148,6 @@ describe('Test login page and urls', () => {
     const loginRequestHandler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid',
       oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
       eHerkenningScope: 'idp_scoping:eherkenning',
       oidc: mockedOidcClient(),
     });
