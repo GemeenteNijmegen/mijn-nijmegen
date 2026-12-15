@@ -5,7 +5,7 @@ export const loginData = {
       groupName: 'Inloggen voor mijzelf',
       authMethods: [
         { methodName: 'digid', methodNiceName: 'DigiD' },
-        { methodName: 'yivi', methodNiceName: 'Yivi' },
+        { methodName: 'IDWallet', methodNiceName: 'ID Wallet' },
         { methodName: 'eherkenning', methodNiceName: 'eHerkenning' },
       ],
     },

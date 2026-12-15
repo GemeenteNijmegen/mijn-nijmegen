@@ -24,11 +24,6 @@ export abstract class Statics {
   static readonly iamAccountId: string = '098799052470';
   static readonly ssmReadOnlyRoleArn: string = '/cdk/mijn-nijmegen/role-readonly-arn';
 
-  /**
-   * Configuration
-   */
-  static readonly ssmUseYiviKvk: string = '/cdk/mijn-nijmegen/useYiviKvk';
-
   // MARK: OpenIDConnect
 
   /**
@@ -36,12 +31,7 @@ export abstract class Statics {
    */
   static readonly ssmOIDCScope: string = '/cdk/mijn-nijmegen/authScope';
   static readonly ssmDIGIDScope: string = '/cdk/mijn-nijmegen/digidScope';
-  static readonly ssmYiviScope: string = '/cdk/mijn-nijmegen/yiviScope';
   static readonly ssmEherkenningScope: string = '/cdk/mijn-nijmegen/eHerkenningScope';
-  static readonly ssmYiviCondisconScope: string = '/cdk/mijn-nijmegen/yiviCondisconScope';
-  static readonly ssmYiviBsnAttribute: string = '/cdk/mijn-nijmegen/yiviBsnAttribute';
-  static readonly ssmYiviKvkNameAttribute: string = '/cdk/mijn-nijmegen/yiviKvkNameAttribute';
-  static readonly ssmYiviKvkNumberAttribute: string = '/cdk/mijn-nijmegen/yiviKvkNumberAttribute';
 
   /**
    * OpenID Connect configuration
