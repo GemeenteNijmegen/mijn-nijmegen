@@ -12,7 +12,7 @@ function mockedOidcClient() {
   const oidc: any = {};
   oidc.generateState = jest.fn().mockReturnValue(randomUUID());
   oidc.getLoginUrl = jest.fn().mockImplementation((state: string, scope: string) => {
-    return Promise.resolve(new URL(`https://example.com?state=${state}&scope=${encodeURIComponent(scope)}`));
+    return Promise.resolve(`https://example.com?state=${state}&scope=${encodeURIComponent(scope)}`);
   });
   return oidc;
 }
@@ -148,6 +148,68 @@ describe('Test login page and urls', () => {
       for (const logo of logos) {
         expect(fs.existsSync(path.join(__dirname, '../../static-resources/static/images', logo))).toBe(true);
       }
+    });
+  });
+
+  test('eherkenning logs in with the eherkenning scope and not the digid scope', async () => {
+    const handler = new LoginRequestHandler({
+      digidScope: 'idp_scoping:digid',
+      oidcScope: 'openid',
+      eHerkenningScope: 'idp_scoping:eherkenning',
+      oidc: mockedOidcClient(),
+    });
+    const result = await handler.handleRequest(requestParams('', 'eherkenning'), dynamoDBClient);
+    expect(result.statusCode).toBe(302);
+    expect(result.headers?.Location).toMatch(encodeURIComponent('openid idp_scoping:eherkenning'));
+    expect(result.headers?.Location).not.toMatch(encodeURIComponent('idp_scoping:digid'));
+  });
+
+  test('an unknown method goes back to the login page', async () => {
+    const handler = new LoginRequestHandler({ digidScope: 'idp_scoping:digid', oidcScope: 'openid', oidc: mockedOidcClient() });
+    const result = await handler.handleRequest(requestParams('', 'unknown'), dynamoDBClient);
+    expect(result.statusCode).toBe(302);
+    expect(result.headers?.Location).toBe('/login');
+    expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+  });
+
+  test('shows the service unavailable error page (503) and creates no session when Signicat cannot start a login', async () => {
+    const oidc = mockedOidcClient();
+    oidc.getLoginUrl.mockRejectedValue(new Error('Signicat is down'));
+    const handler = new LoginRequestHandler({ digidScope: 'idp_scoping:digid', oidcScope: 'openid', oidc });
+    const result = await handler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
+    expect(result.statusCode).toBe(503);
+    expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+  });
+
+  describe('Gemachtigd', () => {
+    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid', useGemachtigd: true };
+
+    test('shows both groups with their buttons', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
+      expect(page.body).toMatch(/Voor mezelf[^]*method=digid"[^]*Namens iemand anders[^]*method=walletGemachtigd"[^]*method=digidMachtigen"/);
+    });
+
+    test('hides the gemachtigd buttons and group names when the feature is off', async () => {
+      const handler = new LoginRequestHandler({ ...props, useGemachtigd: false, oidc: mockedOidcClient() });
+      const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
+      expect(page.body).not.toMatch(/Voor mezelf|Namens iemand anders|walletGemachtigd|digidMachtigen/);
+    });
+
+    test('walletGemachtigd redirects to the gemachtigd login and stores the session', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      const result = await handler.handleRequest(requestParams('', 'walletGemachtigd'), dynamoDBClient);
+      expect(result.statusCode).toBe(302);
+      expect(result.headers?.Location).toBe('/gemachtigd/login?method=IDWallet');
+      expect(result.cookies).toEqual(expect.arrayContaining([expect.stringMatching('session=')]));
+      const stored = JSON.stringify(ddbMock.commandCalls(PutItemCommand)[0].args[0].input);
+      expect(stored).toContain('"method":{"S":"walletGemachtigd"}');
+      expect(stored).not.toContain('provider');
+    });
+
+    test('digidMachtigen cannot start a login yet and throws (the lambda returns a 500)', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      await expect(handler.handleRequest(requestParams('', 'digidMachtigen'), dynamoDBClient)).rejects.toThrow('Unsupported auth method.');
     });
   });
 

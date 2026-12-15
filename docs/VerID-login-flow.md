@@ -49,6 +49,7 @@ sequenceDiagram
 
 - `src/shared/VerIdFromEnv.ts`: bouwt de client uit de environment, met de DynamoDB-cache voor de verifier
 - `src/shared/VerIdAuthenticator.ts`: `start()` en `finish()`, state-check en BSN uit het token
-- `src/app/login/loginRequestHandler.ts`: `setupVerIdRedirect()`
+- `src/app/login/loginMethods.ts`: `loginMethods()` (de `IDWallet`-methode)
+- `src/app/login/loginRequestHandler.ts`: `startLogin()`
 - `src/app/auth/authRequestHandler.ts`: keuze op `provider` en `userFromVerIdLogin()`
 - `@ver-id/core`: `openSession()` / `finishWithCode()`; de verifier komt uit `oauth4webapi`
