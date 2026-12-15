@@ -32,7 +32,7 @@ export class ApiFunction extends Construct {
     // See https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Lambda-Insights-extension-versionsx86-64.html
     const insightsArn = `arn:aws:lambda:${Stack.of(this).region}:580247275435:layer:LambdaInsightsExtension:21`;
     this.lambda = new props.apiFunction(this, 'lambda', {
-      runtime: Lambda.Runtime.NODEJS_18_X,
+      runtime: Lambda.Runtime.NODEJS_24_X, // Versie wordt overschreven door de eigen lambdas
       memorySize: 512,
       handler: 'index.handler',
       description: props.description,

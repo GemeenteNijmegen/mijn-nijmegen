@@ -164,7 +164,7 @@ const cssBundleTask = project.addTask('bundle:css-bundle', {
   exec: [
     'esbuild ./src/app/static-resources/static/styles/ds-input.js',
     '--bundle',
-    '--target=node22',
+    '--target=node24',
     '--platform=node',
     '--outfile=./src/app/static-resources/static/styles/ds.js',
     '--loader:.css=css',
