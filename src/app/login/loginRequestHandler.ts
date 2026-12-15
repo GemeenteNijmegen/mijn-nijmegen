@@ -36,9 +36,11 @@ export class LoginRequestHandler {
       return this.startLogin(session, params.method);
     }
 
+    const authMethodGroups = this.authMethodGroups();
     const data = {
       title: 'Inloggen',
-      authMethodGroups: this.authMethodGroups(),
+      authMethodGroups,
+      showGroupNames: authMethodGroups.length > 1, // When there is only one group, the group name is not shown on the login page
     };
 
     let template = loginTemplate.default;
@@ -58,9 +60,8 @@ export class LoginRequestHandler {
         .map((method) => ({ methodName: method.name, methodNiceName: method.label })),
     });
 
-    const hasOnBehalf = this.methods.some((method) => method.group === 'onBehalf');
     return [
-      group(hasOnBehalf ? 'Voor mezelf' : '', 'self'), // No name needed for a single group
+      group('Voor mezelf', 'self'),
       group('Namens iemand anders', 'onBehalf'),
     ].filter(({ authMethods }) => authMethods.length > 0);
   }

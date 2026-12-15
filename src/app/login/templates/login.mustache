@@ -7,7 +7,9 @@
     <div class="nijmegen-grid nijmegen-margin-block-200">
         {{#authMethodGroups}}
         <section class="mijn-login-column nijmegen-g-col-12 nijmegen-g-col-lg-6">
+            {{#showGroupNames}}
             <h2 class="utrecht-heading-2">{{groupName}}</h2>
+            {{/showGroupNames}}
             <div role="group" class="utrecht-button-group utrecht-button-group--column mijn-login-selector">
                 {{#authMethods}}
                 <a href="/login?method={{methodName}}" class="utrecht-button utrecht-button--primary-action mijn-login-button">
