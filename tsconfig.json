@@ -30,9 +30,9 @@
       "aws-lambda",
       "content-disposition",
       "jest",
+      "mustache",
       "node",
-      "validator",
-      "mustache"
+      "validator"
     ],
     "moduleResolution": "nodenext",
     "typeRoots": [
