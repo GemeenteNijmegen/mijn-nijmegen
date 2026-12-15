@@ -193,7 +193,7 @@ describe('Test login page and urls', () => {
     test('hides the gemachtigd buttons and group names when the feature is off', async () => {
       const handler = new LoginRequestHandler({ ...props, useGemachtigd: false, oidc: mockedOidcClient() });
       const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
-      expect(page.body).not.toMatch(/Voor mezelf|Namens iemand anders|walletGemachtigd|digidMachtigen/);
+      expect(page.body).not.toMatch(/<h2 class="utrecht-heading-2"><\/h2>|Voor mezelf|Namens iemand anders|walletGemachtigd|digidMachtigen/);
     });
 
     test('walletGemachtigd redirects to the gemachtigd login and stores the session', async () => {

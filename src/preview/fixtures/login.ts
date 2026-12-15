@@ -1,5 +1,6 @@
 export const loginData = {
   title: 'Inloggen',
+  showGroupNames: true,
   authMethodGroups: [
     {
       groupName: 'Voor mezelf',
