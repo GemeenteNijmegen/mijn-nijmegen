@@ -123,9 +123,9 @@ function handlerWith(verIdAuthenticator: any, oidc = mockedOidcClient(true)) {
   });
 }
 
-describe('Yivi logins via VerID', () => {
+describe('ID Wallet logins via VerID', () => {
   test('a session started with VerID is finished by VerID instead of Signicat and creates a person session', async () => {
-    setupSession('yivi', 'verid');
+    setupSession('IDWallet', 'verid');
     const oidc = mockedOidcClient(true);
     const verId = { finish: jest.fn().mockResolvedValue(new Bsn('900222670')) };
     const result = await handlerWith(verId, oidc).handleRequest();
@@ -138,7 +138,7 @@ describe('Yivi logins via VerID', () => {
   });
 
   test('a failing VerID login redirects to login without creating a session', async () => {
-    setupSession('yivi', 'verid');
+    setupSession('IDWallet', 'verid');
     const verId = { finish: jest.fn().mockRejectedValue(new Error('state mismatch')) };
     const result = await handlerWith(verId).handleRequest();
     expect(result.headers?.Location).toBe('/login');
@@ -146,7 +146,7 @@ describe('Yivi logins via VerID', () => {
   });
 
   test('a session started with VerID is not sent to Signicat when VerID is not available in this lambda', async () => {
-    setupSession('yivi', 'verid');
+    setupSession('IDWallet', 'verid');
     const oidc = mockedOidcClient(true);
     const result = await handlerWith(undefined, oidc).handleRequest();
     expect(result.headers?.Location).toBe('/login');

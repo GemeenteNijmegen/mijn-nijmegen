@@ -10,7 +10,7 @@ import { hasTestNin, VerIdAuthenticator } from './VerIdAuthenticator';
  *
  * Returns undefined when the VerID flag (`USE_YIVI_VERID`) is off or when VerID cannot be
  * set up (e.g. parameters or secret not filled in yet). A broken VerID setup must never take
- * down the other login methods: without an authenticator the Yivi login is hidden.
+ * down the other login methods: without an authenticator the ID Wallet login is hidden.
  */
 export async function verIdAuthenticatorFromEnv(): Promise<VerIdAuthenticator | undefined> {
   if (process.env.USE_YIVI_VERID !== 'true') {

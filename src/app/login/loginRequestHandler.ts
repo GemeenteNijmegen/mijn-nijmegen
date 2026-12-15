@@ -32,7 +32,7 @@ interface LoginRequestHandlerProps {
   useGemachtigd?: boolean;
 
   /**
-   * When set (the VerID feature flag is on), the Yivi button is shown and logs in via VerID
+   * When set (the VerID feature flag is on), the ID Wallet button is shown and logs in via VerID
    */
   verIdAuthenticator?: VerIdAuthenticator;
 
@@ -89,7 +89,7 @@ export class LoginRequestHandler {
     return Response.html(html);
   }
 
-  private yiviEnabled() {
+  private idWalletEnabled() {
     return !!this.config.verIdAuthenticator;
   }
 
@@ -98,8 +98,8 @@ export class LoginRequestHandler {
     if (this.config?.digidScope) {
       authMethods.push(this.authMethodData('digid', 'DigiD'));
     }
-    if (this.yiviEnabled()) {
-      authMethods.push(this.authMethodData('yivi', 'Yivi'));
+    if (this.idWalletEnabled()) {
+      authMethods.push(this.authMethodData('IDWallet', 'ID Wallet'));
     }
     if (this.config?.eHerkenningScope) {
       authMethods.push(this.authMethodData('eherkenning', 'eHerkenning'));
@@ -113,7 +113,7 @@ export class LoginRequestHandler {
 
   /**
    * Splits the configured auth methods into audience columns for the login page:
-   * one for logging in as yourself (DigiD, Yivi, eHerkenning), one for logging in on behalf of
+   * one for logging in as yourself (DigiD, ID Wallet, eHerkenning), one for logging in on behalf of
    * someone else (to be implemented). Groups without any configured method are omitted.
    *
    * Later can be extended for fieldlab experiment for gemachtigde.
@@ -123,7 +123,7 @@ export class LoginRequestHandler {
     const methodsNamed = (names: string[]) =>
       methods.filter((method) => names.includes(method.methodName));
     const groups: AuthMethodGroup[] = [];
-    const selfMethodNames = ['digid', 'yivi', 'eherkenning'];
+    const selfMethodNames = ['digid', 'IDWallet', 'eherkenning'];
 
     if (this.config?.useGemachtigd) {
       groups.push(
@@ -148,9 +148,14 @@ export class LoginRequestHandler {
   }
 
   private async setupAuthenticationRedirect(session: Session, method: string) {
-    if (method === 'yivi' && !this.yiviEnabled()) {
-      // Yivi is switched off or VerID could not be set up, the user may still have the login page open: show the page again without it
-      logger.warn('Yivi login requested but Yivi is disabled, back to login');
+    if (method === 'yivi') {
+      // Former name of the IDWallet method: old links and login pages that are still open
+      return Response.redirect('/login');
+    }
+
+    if (method === 'IDWallet' && !this.idWalletEnabled()) {
+      // ID Wallet is switched off or VerID could not be set up, the user may still have the login page open: show the page again without it
+      logger.warn('ID Wallet login requested but ID Wallet is disabled, back to login');
       return Response.redirect('/login');
     }
 
@@ -161,7 +166,7 @@ export class LoginRequestHandler {
       throw Error('Authentication method is not suported!');
     }
 
-    if (method === 'yivi' && this.config.verIdAuthenticator) {
+    if (method === 'IDWallet' && this.config.verIdAuthenticator) {
       return this.setupVerIdRedirect(session, this.config.verIdAuthenticator);
     }
 
@@ -201,7 +206,7 @@ export class LoginRequestHandler {
   }
 
   /**
-   * Yivi via VerID: VerID generates the state itself (the PKCE verifier is stored under it).
+   * ID Wallet via VerID: VerID generates the state itself (the PKCE verifier is stored under it).
    * If VerID cannot start a login, show the service unavailable error page: the other methods are not affected.
    */
   private async setupVerIdRedirect(session: Session, verId: VerIdAuthenticator) {
@@ -215,7 +220,7 @@ export class LoginRequestHandler {
     await session.createSession({
       loggedin: { BOOL: false },
       state: { S: login.state },
-      method: { S: 'yivi' },
+      method: { S: 'IDWallet' },
       // The callback follows the provider that started the login, not its own configuration
       provider: { S: 'verid' },
     });

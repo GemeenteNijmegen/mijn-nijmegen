@@ -114,7 +114,7 @@ export interface Configuration {
   readonly gemachtigdePortaalGatewayHost?: string;
 
   /**
-   * Feature flag: show the Yivi button on the login page, it logs in via VerID (multi wallet)
+   * Feature flag: show the ID Wallet button on the login page, it logs in via VerID (multi wallet)
    * @default false
    */
   readonly useYiviVerId?: boolean;
