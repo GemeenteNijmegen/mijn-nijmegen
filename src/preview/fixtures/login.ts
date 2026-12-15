@@ -2,7 +2,7 @@ export const loginData = {
   title: 'Inloggen',
   authMethodGroups: [
     {
-      groupName: 'Inloggen voor mijzelf',
+      groupName: 'Voor mezelf',
       authMethods: [
         { methodName: 'digid', methodNiceName: 'DigiD' },
         { methodName: 'IDWallet', methodNiceName: 'ID Wallet' },
@@ -10,7 +10,7 @@ export const loginData = {
       ],
     },
     {
-      groupName: 'Inloggen namens iemand anders',
+      groupName: 'Namens iemand anders',
       authMethods: [
         { methodName: 'walletGemachtigd', methodNiceName: 'ID Wallet' },
         { methodName: 'digidMachtigen', methodNiceName: 'DigiD machtigen' },
