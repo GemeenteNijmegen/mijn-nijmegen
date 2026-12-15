@@ -12,7 +12,7 @@ function mockedOidcClient() {
   const oidc: any = {};
   oidc.generateState = jest.fn().mockReturnValue(randomUUID());
   oidc.getLoginUrl = jest.fn().mockImplementation((state: string, scope: string) => {
-    return Promise.resolve(new URL(`https://example.com?state=${state}&scope=${encodeURIComponent(scope)}`));
+    return Promise.resolve(`https://example.com?state=${state}&scope=${encodeURIComponent(scope)}`);
   });
   return oidc;
 }
@@ -52,99 +52,42 @@ describe('Test login page and urls', () => {
     expect(result.statusCode).toBe(200);
   });
 
-  test('Return login page with yivi link', async () => {
-    const loginRequestHandler = new LoginRequestHandler({
-      digidScope: 'idp_scoping:digid',
-      oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
-      yiviBsnAttribute: 'bsn',
-      oidc: mockedOidcClient(),
-    });
-    const redirect = await loginRequestHandler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
-    expect(redirect.headers?.Location).toMatch(encodeURIComponent('idp_scoping:yivi'));
-    expect(redirect.headers?.Location).toMatch(encodeURIComponent('bsn'));
-    const result = await loginRequestHandler.handleRequest(requestParams(''), dynamoDBClient);
-    expect(result.body).toMatch('Inloggen met Yivi');
-    if (result.body) {
-      fs.writeFile(path.join(__dirname, 'output', 'test-yivi.html'), result.body.replace(new RegExp('href="/static', 'g'), 'href="../../../static-resources/static'), () => { });
-    }
-  });
+  describe('ID Wallet without VerID', () => {
+    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid' };
 
-  test('Return auth url with yivi link (conditional disclosure)', async () => {
-    const loginRequestHandler = new LoginRequestHandler({
-      digidScope: 'idp_scoping:digid',
-      oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
-      yiviCondisconScope: 'condiscon',
-      useYiviKvk: true,
-      oidc: mockedOidcClient(),
-    });
-    const redirect = await loginRequestHandler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
-    expect(redirect.headers?.Location).toMatch(encodeURIComponent('idp_scoping:yivi'));
-    expect(redirect.headers?.Location).toMatch('condiscon');
-    const result = await loginRequestHandler.handleRequest(requestParams(''), dynamoDBClient);
-    expect(result.body).toMatch('Inloggen met Yivi');
-    if (result.body) {
-      fs.writeFile(path.join(__dirname, 'output', 'test.html'), result.body.replace(new RegExp('href="/static', 'g'), 'href="../../../static-resources/static'), () => { });
-    }
-  });
-
-  describe('useYiviSignicat feature flag', () => {
-    const yiviProps = {
-      digidScope: 'idp_scoping:digid',
-      oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
-      yiviBsnAttribute: 'bsn',
-    };
-
-    test('hides the yivi button when useYiviSignicatEnabled is false', async () => {
-      const handler = new LoginRequestHandler({ ...yiviProps, useYiviSignicatEnabled: false, oidc: mockedOidcClient() });
+    test('hides the ID Wallet button', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
       const result = await handler.handleRequest(requestParams(''), dynamoDBClient);
-      expect(result.body).not.toMatch('method=yivi');
+      expect(result.body).not.toMatch('method=IDWallet');
       expect(result.body).toMatch('method=digid');
     });
 
-    test('redirects method=yivi back to the login page when useYiviSignicatEnabled is false', async () => {
-      const handler = new LoginRequestHandler({ ...yiviProps, useYiviSignicatEnabled: false, oidc: mockedOidcClient() });
-      const result = await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
+    test('redirects method=IDWallet back to the login page and never to Signicat', async () => {
+      const oidc = mockedOidcClient();
+      const handler = new LoginRequestHandler({ ...props, oidc });
+      const result = await handler.handleRequest(requestParams('', 'IDWallet'), dynamoDBClient);
       expect(result.statusCode).toBe(302);
       expect(result.headers?.Location).toBe('/login');
-    });
-
-    test.each([true, undefined])('shows yivi when useYiviSignicatEnabled is %s', async (enabled) => {
-      const handler = new LoginRequestHandler({ ...yiviProps, useYiviSignicatEnabled: enabled, oidc: mockedOidcClient() });
-      const result = await handler.handleRequest(requestParams(''), dynamoDBClient);
-      expect(result.body).toMatch('method=yivi');
-    });
-
-    test('hides yivi when disabled even with useYiviKvk', async () => {
-      const handler = new LoginRequestHandler({
-        ...yiviProps,
-        yiviCondisconScope: 'condiscon',
-        useYiviKvk: true,
-        useYiviSignicatEnabled: false,
-        oidc: mockedOidcClient(),
-      });
-      const result = await handler.handleRequest(requestParams(''), dynamoDBClient);
-      expect(result.body).not.toMatch('method=yivi');
+      expect(oidc.getLoginUrl).not.toHaveBeenCalled();
+      expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
     });
   });
 
-  describe('Yivi via VerID', () => {
+  describe('ID Wallet via VerID', () => {
     const verId: any = { start: jest.fn() };
-    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid', yiviScope: 'idp_scoping:yivi', yiviBsnAttribute: 'bsn' };
+    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid' };
 
     beforeEach(() => {
       verId.start.mockResolvedValue({ url: 'https://verid.example.com/authorize?state=verid-state', state: 'verid-state' });
     });
 
-    test('the single yivi button logs in via VerID, even when yivi via Signicat is switched off', async () => {
+    test('the ID Wallet button logs in via VerID', async () => {
       const oidc = mockedOidcClient();
-      const handler = new LoginRequestHandler({ ...props, useYiviSignicatEnabled: false, verIdAuthenticator: verId, oidc });
+      const handler = new LoginRequestHandler({ ...props, verIdAuthenticator: verId, oidc });
       const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
-      expect(page.body).toMatch('method=yivi');
+      expect(page.body).toMatch('method=IDWallet');
 
-      const result = await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
+      const result = await handler.handleRequest(requestParams('', 'IDWallet'), dynamoDBClient);
       expect(result.statusCode).toBe(302);
       expect(result.headers?.Location).toBe('https://verid.example.com/authorize?state=verid-state');
       expect(oidc.getLoginUrl).not.toHaveBeenCalled();
@@ -152,22 +95,23 @@ describe('Test login page and urls', () => {
 
     test('stores the state generated by VerID and the provider in the session', async () => {
       const handler = new LoginRequestHandler({ ...props, verIdAuthenticator: verId, oidc: mockedOidcClient() });
-      await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
+      await handler.handleRequest(requestParams('', 'IDWallet'), dynamoDBClient);
       const stored = JSON.stringify(ddbMock.commandCalls(PutItemCommand)[0].args[0].input);
       expect(stored).toContain('verid-state');
       expect(stored).toContain('"provider":{"S":"verid"}');
+      expect(stored).toContain('"method":{"S":"IDWallet"}');
     });
 
     test('does not store a provider for logins via Signicat', async () => {
       const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
-      await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
+      await handler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
       expect(JSON.stringify(ddbMock.commandCalls(PutItemCommand)[0].args[0].input)).not.toContain('provider');
     });
 
     test('shows the service unavailable error page (503) and creates no session when VerID cannot start a login', async () => {
       verId.start.mockRejectedValue(new Error('VerID is down'));
       const handler = new LoginRequestHandler({ ...props, verIdAuthenticator: verId, oidc: mockedOidcClient() });
-      const result = await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
+      const result = await handler.handleRequest(requestParams('', 'IDWallet'), dynamoDBClient);
       expect(result.statusCode).toBe(503);
       expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
     });
@@ -178,23 +122,101 @@ describe('Test login page and urls', () => {
       expect(result.headers?.Location).toMatch(encodeURIComponent('idp_scoping:digid'));
       expect(verId.start).not.toHaveBeenCalled();
     });
+
+    test('the button is labelled ID Wallet', async () => {
+      const handler = new LoginRequestHandler({ ...props, verIdAuthenticator: verId, oidc: mockedOidcClient() });
+      const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
+      expect(page.body).toMatch('Inloggen met ID Wallet');
+      expect(page.body).not.toMatch('Inloggen met Yivi');
+    });
+
+    test('an old method=yivi link goes back to the login page', async () => {
+      verId.start.mockClear();
+      const handler = new LoginRequestHandler({ ...props, verIdAuthenticator: verId, oidc: mockedOidcClient() });
+      const result = await handler.handleRequest(requestParams('', 'yivi'), dynamoDBClient);
+      expect(result.statusCode).toBe(302);
+      expect(result.headers?.Location).toBe('/login');
+      expect(verId.start).not.toHaveBeenCalled();
+      expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+    });
+
+    test('every login button has an existing logo', async () => {
+      const handler = new LoginRequestHandler({ ...props, eHerkenningScope: 'eh', useGemachtigd: true, verIdAuthenticator: verId, oidc: mockedOidcClient() });
+      const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
+      const logos = [...page.body!.matchAll(/<img src="\/static\/images\/([^"]+)" alt="" class="mijn-login-button__logo"/g)].map(match => match[1]);
+      expect(logos).toHaveLength(5);
+      for (const logo of logos) {
+        expect(fs.existsSync(path.join(__dirname, '../../static-resources/static/images', logo))).toBe(true);
+      }
+    });
   });
 
-  test('Return login page without yivi link', async () => {
-    const loginRequestHandler = new LoginRequestHandler({
+  test('eherkenning logs in with the eherkenning scope and not the digid scope', async () => {
+    const handler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid',
       oidcScope: 'openid',
+      eHerkenningScope: 'idp_scoping:eherkenning',
       oidc: mockedOidcClient(),
     });
-    const result = await loginRequestHandler.handleRequest(requestParams(''), dynamoDBClient);
-    expect(result.body).not.toMatch(('method=yivi'));
+    const result = await handler.handleRequest(requestParams('', 'eherkenning'), dynamoDBClient);
+    expect(result.statusCode).toBe(302);
+    expect(result.headers?.Location).toMatch(encodeURIComponent('openid idp_scoping:eherkenning'));
+    expect(result.headers?.Location).not.toMatch(encodeURIComponent('idp_scoping:digid'));
+  });
+
+  test('an unknown method goes back to the login page', async () => {
+    const handler = new LoginRequestHandler({ digidScope: 'idp_scoping:digid', oidcScope: 'openid', oidc: mockedOidcClient() });
+    const result = await handler.handleRequest(requestParams('', 'unknown'), dynamoDBClient);
+    expect(result.statusCode).toBe(302);
+    expect(result.headers?.Location).toBe('/login');
+    expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+  });
+
+  test('shows the service unavailable error page (503) and creates no session when Signicat cannot start a login', async () => {
+    const oidc = mockedOidcClient();
+    oidc.getLoginUrl.mockRejectedValue(new Error('Signicat is down'));
+    const handler = new LoginRequestHandler({ digidScope: 'idp_scoping:digid', oidcScope: 'openid', oidc });
+    const result = await handler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
+    expect(result.statusCode).toBe(503);
+    expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+  });
+
+  describe('Gemachtigd', () => {
+    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid', useGemachtigd: true };
+
+    test('shows both groups with their buttons', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
+      expect(page.body).toMatch(/Voor mezelf[^]*method=digid"[^]*Namens iemand anders[^]*method=walletGemachtigd"[^]*method=digidMachtigen"/);
+    });
+
+    test('hides the gemachtigd buttons and group names when the feature is off', async () => {
+      const handler = new LoginRequestHandler({ ...props, useGemachtigd: false, oidc: mockedOidcClient() });
+      const page = await handler.handleRequest(requestParams(''), dynamoDBClient);
+      expect(page.body).not.toMatch(/<h2 class="utrecht-heading-2"><\/h2>|Voor mezelf|Namens iemand anders|walletGemachtigd|digidMachtigen/);
+    });
+
+    test('walletGemachtigd redirects to the gemachtigd login and stores the session', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      const result = await handler.handleRequest(requestParams('', 'walletGemachtigd'), dynamoDBClient);
+      expect(result.statusCode).toBe(302);
+      expect(result.headers?.Location).toBe('/gemachtigd/login?method=IDWallet');
+      expect(result.cookies).toEqual(expect.arrayContaining([expect.stringMatching('session=')]));
+      const stored = JSON.stringify(ddbMock.commandCalls(PutItemCommand)[0].args[0].input);
+      expect(stored).toContain('"method":{"S":"walletGemachtigd"}');
+      expect(stored).not.toContain('provider');
+    });
+
+    test('digidMachtigen cannot start a login yet and throws (the lambda returns a 500)', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      await expect(handler.handleRequest(requestParams('', 'digidMachtigen'), dynamoDBClient)).rejects.toThrow('Unsupported auth method.');
+    });
   });
 
   test('Return auth url with digid loa high', async () => {
     const loginRequestHandler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid service:DigiD_Hoog',
       oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
       oidc: mockedOidcClient(),
     });
     const result = await loginRequestHandler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
@@ -205,7 +227,6 @@ describe('Test login page and urls', () => {
     const loginRequestHandler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid service:DigiD_Midden',
       oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
       oidc: mockedOidcClient(),
     });
     const result = await loginRequestHandler.handleRequest(requestParams('', 'digid'), dynamoDBClient);
@@ -217,7 +238,6 @@ describe('Test login page and urls', () => {
     const loginRequestHandler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid',
       oidcScope: 'openid',
-      yiviScope: 'idp_scoping:yivi',
       eHerkenningScope: 'idp_scoping:eherkenning',
       oidc: mockedOidcClient(),
     });

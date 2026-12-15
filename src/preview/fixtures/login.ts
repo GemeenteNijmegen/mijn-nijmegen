@@ -1,16 +1,17 @@
 export const loginData = {
   title: 'Inloggen',
+  showGroupNames: true, // false only applies when there is only one group
   authMethodGroups: [
     {
-      groupName: 'Inloggen voor mijzelf',
+      groupName: 'Voor mezelf',
       authMethods: [
         { methodName: 'digid', methodNiceName: 'DigiD' },
-        { methodName: 'yivi', methodNiceName: 'Yivi' },
+        { methodName: 'IDWallet', methodNiceName: 'ID Wallet' },
         { methodName: 'eherkenning', methodNiceName: 'eHerkenning' },
       ],
     },
     {
-      groupName: 'Inloggen namens iemand anders',
+      groupName: 'Namens iemand anders',
       authMethods: [
         { methodName: 'walletGemachtigd', methodNiceName: 'ID Wallet' },
         { methodName: 'digidMachtigen', methodNiceName: 'DigiD machtigen' },
