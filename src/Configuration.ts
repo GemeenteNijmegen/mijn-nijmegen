@@ -114,13 +114,7 @@ export interface Configuration {
   readonly gemachtigdePortaalGatewayHost?: string;
 
   /**
-   * Feature flag: show Yivi via Signicat on the login page
-   * @default true
-   */
-  readonly useYiviSignicat?: boolean;
-
-  /**
-   * Feature flag: the Yivi button logs in via VerID (multi wallet), takes precedence over useYiviSignicat
+   * Feature flag: show the ID Wallet button on the login page, it logs in via VerID (multi wallet)
    * @default false
    */
   readonly useYiviVerId?: boolean;
@@ -165,8 +159,7 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     monitorLoginPage: false,
     useGemachtigd: true,
     gemachtigdePortaalGatewayHost: 'gemachtigd-api.mijn.mijn-dev.csp-nijmegen.nl',
-    useYiviVerId: false,
-    useYiviSignicat: false,
+    useYiviVerId: true,
   },
   acceptance: {
     branch: 'acceptance',
@@ -183,8 +176,7 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     useZakenFromAggregatorAPI: true,
     mijnProductenLive: true,
     logLevel: 'DEBUG',
-    useYiviVerId: false,
-    useYiviSignicat: false,
+    useYiviVerId: true,
   },
   production: {
     branch: 'production',
@@ -199,8 +191,7 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     zakenUseSubmissions: true,
     useZakenFromAggregatorAPI: true,
     nodeOptions: '--no-deprecation', // Too much noise cased by DEP0169 error in node v24.
-    useYiviVerId: false,
-    useYiviSignicat: false,
+    useYiviVerId: true,
   },
 };
 

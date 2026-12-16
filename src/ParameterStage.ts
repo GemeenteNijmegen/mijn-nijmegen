@@ -54,15 +54,6 @@ export class ssmParamsConstruct extends Construct {
     Tags.of(this).add('Project', Statics.projectName);
 
     /**
-     * Application configuration
-     */
-    new SSM.StringParameter(this, 'ssm_config_2', {
-      stringValue: 'false',
-      parameterName: Statics.ssmUseYiviKvk,
-      description: 'Feature flag Yivi using KVK',
-    });
-
-    /**
      * authentication parameters
      */
     this.addSignicatOidcParameters();
@@ -76,35 +67,6 @@ export class ssmParamsConstruct extends Construct {
     new SSM.StringParameter(this, 'ssm_auth_4', {
       stringValue: 'idp_scoping:digid',
       parameterName: Statics.ssmDIGIDScope,
-    });
-
-    new SSM.StringParameter(this, 'ssm_auth_5', {
-      stringValue: 'idp_scoping:yivi',
-      parameterName: Statics.ssmYiviScope,
-    });
-
-    new SSM.StringParameter(this, 'ssm_auth_6', {
-      stringValue: 'pbdf.gemeente.personalData.bsn',
-      parameterName: Statics.ssmYiviBsnAttribute,
-      description: 'Yivi bsn attribute to obtain from claims',
-    });
-
-    new SSM.StringParameter(this, 'ssm_auth_7', {
-      stringValue: 'pbdf.signicat.kvkTradeRegister.kvkNumber',
-      parameterName: Statics.ssmYiviKvkNumberAttribute,
-      description: 'Yivi kvk number attribute to obtain from claims',
-    });
-
-    new SSM.StringParameter(this, 'ssm_auth_10', {
-      stringValue: 'pbdf.signicat.kvkTradeRegister.name',
-      parameterName: Statics.ssmYiviKvkNameAttribute,
-      description: 'Yivi kvk name attribute to obtain from claims',
-    });
-
-    new SSM.StringParameter(this, 'ssm_auth_8', {
-      stringValue: '-',
-      parameterName: Statics.ssmYiviCondisconScope,
-      description: 'Conditional disclosure scope for Yivi',
     });
 
     new SSM.StringParameter(this, 'ssm_auth_9', {

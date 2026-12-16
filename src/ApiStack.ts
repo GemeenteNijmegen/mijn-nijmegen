@@ -327,14 +327,9 @@ export class ApiStack extends Stack implements Configurable {
         OIDC_REDIRECT_URL: StringParameter.valueForStringParameter(this, Statics._OIDCClientRedirectUrl),
 
         DIGID_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmDIGIDScope),
-        YIVI_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmYiviScope),
         EHERKENNING_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmEherkenningScope),
-        YIVI_BSN_ATTRIBUTE: StringParameter.valueForStringParameter(this, Statics.ssmYiviBsnAttribute),
-        YIVI_CONDISCON_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmYiviCondisconScope),
-        USE_YIVI_KVK: StringParameter.valueForStringParameter(this, Statics.ssmUseYiviKvk), // Feature flag for kvk bsn conditional disclosure
         NODE_OPTIONS: this.configuration.nodeOptions ?? '',
         USE_GEMACHTIGD: this.configuration.useGemachtigd ? 'true' : 'false',
-        USE_YIVI_SIGNICAT: this.configuration.useYiviSignicat === false ? 'false' : 'true',
         ...this.verIdEnvironment(),
       },
     });
@@ -387,11 +382,6 @@ export class ApiStack extends Stack implements Configurable {
 
         DIGID_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmDIGIDScope),
         EHERKENNING_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmEherkenningScope),
-        YIVI_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmYiviScope),
-        YIVI_BSN_ATTRIBUTE: StringParameter.valueForStringParameter(this, Statics.ssmYiviBsnAttribute),
-        YIVI_KVK_NAME_ATTRIBUTE: StringParameter.valueForStringParameter(this, Statics.ssmYiviKvkNameAttribute),
-        YIVI_KVK_NUMBER_ATTRIBUTE: StringParameter.valueForStringParameter(this, Statics.ssmYiviKvkNumberAttribute),
-        USE_YIVI_KVK: StringParameter.valueForStringParameter(this, Statics.ssmUseYiviKvk),
         ...this.verIdEnvironment(),
 
         // Haal Centraal

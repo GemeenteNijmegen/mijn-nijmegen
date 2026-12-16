@@ -11,7 +11,7 @@ import { OpenKlantApi } from '../../shared/OpenKlantApi';
 import { Organisation, Person, User } from '../../shared/User';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
 
-type AuthenticationMethod = 'yivi' | 'digid' | 'eherkenning';
+type AuthenticationMethod = 'digid' | 'eherkenning';
 const eHerkenningKvkNummerClaim = 'urn:etoegang:1.9:EntityConcernedID:KvKnr';
 const eHerkenningCompanyNameClaim = 'urn:etoegang:1.11:attribute-represented:CompanyName';
 
@@ -24,17 +24,8 @@ export interface AuthRequestHandlerProps {
   OpenIdConnect: OpenIDConnect;
 
   // Scopes
-  yiviScope: string;
   digidScope: string;
   eherkenningScope: string;
-
-  // Yivi attributes
-  yiviBsnAttribute: string;
-  yiviKvkNumberAttribute: string;
-  yiviKvkNameAttribute: string;
-
-  // Feature toggle
-  useYiviKvk?: boolean;
 
   /**
    * If a haal centraal API is provided prefere this over the
@@ -172,36 +163,6 @@ export class AuthRequestHandler {
   }
 
   /**
-   * Get the BSN from a Yivi login
-   * @param claims
-   * @returns
-   */
-  bsnFromYiviLogin(authResult: OpenIDConnectResult): Bsn {
-    const bsnAttribute = this.config.yiviBsnAttribute;
-    if (authResult.claims?.[bsnAttribute]) {
-      return new Bsn(authResult.claims[bsnAttribute] as string);
-    }
-    throw Error('Invalid or no bsn in Yivi claims!');
-  }
-
-  /**
-   * Get the KVK number and company name from a Yivi login
-   * @param claims
-   * @returns
-   */
-  kvkFromYiviLogin(authResult: OpenIDConnectResult): { kvkNumber: string; organisationName: string } {
-    let kvkNumberAttribute = this.config.yiviKvkNumberAttribute;
-    let kvkNameAttribute = this.config.yiviKvkNameAttribute;
-    const yiviKvkClaim = authResult.claims[kvkNumberAttribute] as string;
-    const yiviNameClaim = authResult.claims[kvkNameAttribute] as string;
-    logger.debug('Yivi kvk claims', { hasKvkClaim: !!yiviKvkClaim, hasNameClaim: !!yiviNameClaim });
-    if (yiviKvkClaim && yiviNameClaim && Number.isInteger(parseInt(yiviKvkClaim))) {
-      return { kvkNumber: yiviKvkClaim, organisationName: yiviNameClaim };
-    }
-    throw Error('Invalid or no kvk in Yivi claims!');
-  }
-
-  /**
    * Get the KVK number and company name form a eHerkenning login
    * @param claims
    * @returns
@@ -226,21 +187,6 @@ export class AuthRequestHandler {
 
     let bsn = undefined;
     let kvk = undefined;
-
-    if (authMethod == 'yivi') {
-      const bsnClaim = authResult.claims[this.config.yiviBsnAttribute];
-      const kvkClaim = authResult.claims[this.config.yiviKvkNumberAttribute];
-      logger.debug('Yivi claims', { hasBsnClaim: !!bsnClaim, hasKvkClaim: !!kvkClaim });
-      if (bsnClaim) {
-        bsn = this.bsnFromYiviLogin(authResult);
-      }
-      if (kvkClaim) {
-        if (!this.config.useYiviKvk) { // Feature flag
-          throw Error('Kvk login via Yivi is not enabled yet!');
-        }
-        kvk = this.kvkFromYiviLogin(authResult);
-      }
-    }
 
     if (authMethod == 'digid') {
       bsn = this.bsnFromDigidLogin(authResult);
@@ -274,9 +220,7 @@ export class AuthRequestHandler {
   authMethodFromScope(scopes: string[]): AuthenticationMethod {
     logger.debug('Scopes', { scopes });
     const fullScope = scopes.join(' ');
-    if (fullScope.includes(this.config.yiviScope)) {
-      return 'yivi';
-    } else if (fullScope.includes(this.config.eherkenningScope)) {
+    if (fullScope.includes(this.config.eherkenningScope)) {
       return 'eherkenning';
     } else if (fullScope.includes(this.config.digidScope)) {
       return 'digid';

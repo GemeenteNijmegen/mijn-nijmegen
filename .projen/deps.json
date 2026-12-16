@@ -59,6 +59,10 @@
       "type": "build"
     },
     {
+      "name": "@types/mustache",
+      "type": "build"
+    },
+    {
       "name": "@types/node",
       "version": "ts6.0",
       "type": "build"
@@ -296,10 +300,6 @@
     },
     {
       "name": "@gemeentenijmegen/utils",
-      "type": "runtime"
-    },
-    {
-      "name": "@types/mustache",
       "type": "runtime"
     },
     {

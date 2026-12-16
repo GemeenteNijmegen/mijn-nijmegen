@@ -84,21 +84,22 @@ test('StackHasLambdas', () => {
   template.resourceCountIs('AWS::Lambda::Function', 9);
 });
 
-test('Yivi feature flags come from the configuration', () => {
-  const envOf = (configuration: Configuration) => {
+test('The VerID feature flag comes from the configuration, nothing is left of Yivi via Signicat', () => {
+  const environmentsOf = (configuration: Configuration) => {
     const app = new App();
     const keyStack = new KeyStack(app, 'keystack');
     const sessionsStack = new SessionsStack(app, 'test', { key: keyStack.key });
     const stack = new ApiStack(app, 'api', { sessionsTable: sessionsStack.sessionsTable, branch: 'test', configuration });
-    const login: any = Object.values(Template.fromStack(stack).findResources('AWS::Lambda::Function', {
-      Properties: { Description: 'Login-pagina voor de Mijn Nijmegen-applicatie.' },
-    }))[0];
-    const { USE_YIVI_SIGNICAT, USE_YIVI_VERID } = login.Properties.Environment.Variables;
-    return { USE_YIVI_SIGNICAT, USE_YIVI_VERID };
+    return Object.values(Template.fromStack(stack).findResources('AWS::Lambda::Function'))
+      .map((resource: any) => resource.Properties.Environment?.Variables ?? {});
   };
-  expect(envOf(config)).toEqual({ USE_YIVI_SIGNICAT: 'true', USE_YIVI_VERID: 'false' });
-  expect(envOf({ ...config, useYiviSignicat: false, useYiviVerId: true }))
-    .toEqual({ USE_YIVI_SIGNICAT: 'false', USE_YIVI_VERID: 'true' });
+  const flagsOf = (environments: any[]) => environments.map(env => env.USE_YIVI_VERID).filter(flag => flag !== undefined);
+
+  expect(flagsOf(environmentsOf(config))).toEqual(['false', 'false']);
+  const environments = environmentsOf({ ...config, useYiviVerId: true });
+  expect(flagsOf(environments)).toEqual(['true', 'true']);
+  const yiviVariables = environments.flatMap(env => Object.keys(env)).filter(name => name.includes('YIVI'));
+  expect(new Set(yiviVariables)).toEqual(new Set(['USE_YIVI_VERID']));
 });
 
 
@@ -159,7 +160,8 @@ test('StackHasParameters', () => {
   const app = new App();
   const stack = new ParameterStack(app, 'test', { configuration: config });
   const template = Template.fromStack(stack);
-  template.resourceCountIs('AWS::SSM::Parameter', 32);
+  template.resourceCountIs('AWS::SSM::Parameter', 26);
+  expect(JSON.stringify(template.toJSON())).not.toMatch(/yivi/i);
 });
 
 
