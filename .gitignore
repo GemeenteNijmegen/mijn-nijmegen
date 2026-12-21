@@ -36,6 +36,7 @@ src/app/static-resources/static/styles/*.woff2
 src/app/static-resources/static/styles/*.woff
 src/app/static-resources/static/styles/*.ttf
 src/app/static-resources/static/js/web-components/
+src/app/static-resources/static/js/verid-embedded.js*
 /preview/
 test-reports/junit.xml
 test/__snapshots__/*

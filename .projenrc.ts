@@ -60,6 +60,7 @@ const project = new GemeenteNijmegenCdkApp({
     'copyfiles',
     'esbuild',
     'jest-aws-client-mock',
+    'jest-environment-jsdom',
     // Design system Gemeente Nijmegen
     '@gemeentenijmegen/components-css',
     '@gemeentenijmegen/design-tokens',
@@ -142,6 +143,7 @@ const project = new GemeenteNijmegenCdkApp({
     'src/app/static-resources/static/styles/*.woff',
     'src/app/static-resources/static/styles/*.ttf',
     'src/app/static-resources/static/js/web-components/',
+    'src/app/static-resources/static/js/verid-embedded.js*',
     '/preview/',
   ],
 });
@@ -180,6 +182,21 @@ const cssBundleTask = project.addTask('bundle:css-bundle', {
   description: 'Bundle css from DS',
 });
 project.compileTask.spawn(cssBundleTask);
+
+const veridEmbeddedTask = project.addTask('bundle:verid-embedded', {
+  exec: [
+    'esbuild ./src/app/static-resources/client/verid-embedded.ts',
+    '--bundle',
+    '--format=iife',
+    '--target=es2020',
+    '--platform=browser',
+    '--minify',
+    '--sourcemap',
+    '--outfile=./src/app/static-resources/static/js/verid-embedded.js',
+  ].join(' '),
+  description: 'Bundle the Ver.iD embedded browser client',
+});
+project.compileTask.spawn(veridEmbeddedTask);
 
 const copyWcTask = project.addTask('bundle:copy-web-components', {
   description: 'Copy NLDS web component IIFE bundles to static/js/web-components/, stripping CSS injection for CSP compliance',

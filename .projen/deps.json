@@ -226,6 +226,10 @@
       "type": "build"
     },
     {
+      "name": "jest-environment-jsdom",
+      "type": "build"
+    },
+    {
       "name": "jest-junit",
       "version": "^17",
       "type": "build"
