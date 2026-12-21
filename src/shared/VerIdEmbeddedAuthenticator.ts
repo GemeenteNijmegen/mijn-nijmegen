@@ -65,10 +65,8 @@ export class VerIdEmbeddedAuthenticator {
           logger.info('VerID webhook redelivered, result already stored');
           return { statusCode: 204 };
         }
-        logger.warn('VerID session could not be finished', { cause: (error as { cause?: Error }).cause?.message });
-        if (state) {
-          await this.results.save(state, { status: 'failed', reason: 'finish_failed' });
-        }
+        // Store nothing: a transient failure must stay retryable (the SDK keeps the verifier cached)
+        logger.warn('VerID session could not be finished, asking VerID to retry', { cause: (error as { cause?: Error }).cause?.message });
         return { statusCode: 500 };
       }
       throw error;

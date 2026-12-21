@@ -77,10 +77,17 @@ describe('VerIdEmbeddedAuthenticator', () => {
     expect(results.save).not.toHaveBeenCalled();
   });
 
-  test('stores finish_failed and answers 500 for an unknown state', async () => {
+  test('answers 500 and stores nothing for an unknown state, so VerID retries', async () => {
     const { results, authenticator } = setup(jest.fn().mockRejectedValue(namedError('SessionFinishError', { state: 's2' })));
     expect(await authenticator.handleWebhook('body', {})).toEqual({ statusCode: 500 });
-    expect(results.save).toHaveBeenCalledWith('s2', { status: 'failed', reason: 'finish_failed' });
+    expect(results.save).not.toHaveBeenCalled();
+  });
+
+  test('answers 500 and stores nothing when SessionFinishError has no state', async () => {
+    const { results, authenticator } = setup(jest.fn().mockRejectedValue(namedError('SessionFinishError')));
+    expect(await authenticator.handleWebhook('body', {})).toEqual({ statusCode: 500 });
+    expect(results.exists).not.toHaveBeenCalled();
+    expect(results.save).not.toHaveBeenCalled();
   });
 
   test('rethrows unexpected errors', async () => {

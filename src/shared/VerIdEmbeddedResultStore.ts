@@ -56,7 +56,7 @@ export class VerIdEmbeddedResultStore {
       Key: this.key(state),
       ConsistentRead: true,
     }));
-    return !!response.Item;
+    return !isMissing(response.Item);
   }
 
   /**
@@ -69,7 +69,7 @@ export class VerIdEmbeddedResultStore {
       Key: this.key(state),
       ConsistentRead: true,
     }));
-    const result = response.Item?.result as VerIdEmbeddedResult | undefined;
+    const result = isMissing(response.Item) ? undefined : response.Item!.result as VerIdEmbeddedResult;
     if (!result) {
       return 'pending';
     }
@@ -92,6 +92,11 @@ export class VerIdEmbeddedResultStore {
     }
     return result;
   }
+}
+
+/** DynamoDB TTL deletion is lazy, so expiry is enforced on read */
+function isMissing(item: Record<string, any> | undefined): boolean {
+  return !item || (typeof item.ttl === 'number' && item.ttl <= Math.floor(Date.now() / 1000));
 }
 
 function isConditionalCheckFailed(error: unknown): boolean {

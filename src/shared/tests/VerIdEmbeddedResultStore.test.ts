@@ -59,4 +59,12 @@ describe('VerIdEmbeddedResultStore', () => {
     expect(input.UpdateExpression).toBe('SET consumed = :true');
     expect(input.ConditionExpression).toBe('attribute_not_exists(consumed)');
   });
+
+  test('an expired item counts as missing', async () => {
+    const expired = { Item: { pk: 'embedded-result#s1', result: { status: 'completed', bsn: '900222670' }, ttl: Math.floor(Date.now() / 1000) - 1 } };
+    ddbMock.on(GetCommand).resolves(expired);
+    expect(await store().exists('s1')).toBe(false);
+    expect(await store().claim('s1')).toBe('pending');
+    expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(0);
+  });
 });

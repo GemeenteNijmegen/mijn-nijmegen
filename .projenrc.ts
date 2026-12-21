@@ -54,11 +54,11 @@ const project = new GemeenteNijmegenCdkApp({
     '@aws-sdk/client-ssm',
     '@glen/jest-raw-loader',
     '@playwright/test',
+    '@ver-id/embedded-browser-client',
     'aws-sdk-client-mock',
     'axios-mock-adapter',
     'copyfiles',
     'esbuild',
-    '@ver-id/embedded-browser-client',
     'jest-aws-client-mock',
     // Design system Gemeente Nijmegen
     '@gemeentenijmegen/components-css',
