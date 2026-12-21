@@ -31,8 +31,10 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
     }
   };
   const showError = () => {
-    errorEl.textContent = ERROR_TEXT;
+    // Visible and empty first, then the text: a role=alert region announces the change, also on a repeated failure
     errorEl.hidden = false;
+    errorEl.textContent = '';
+    errorEl.textContent = ERROR_TEXT;
   };
 
   /** Poll the status endpoint. Anything unexpected counts as failed. */
@@ -55,6 +57,10 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
   }
 
   link.addEventListener('click', async (event) => {
+    // Leave modified and non-primary clicks (new tab, etc.) to the browser
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
     event.preventDefault();
     if (link.getAttribute('aria-disabled') === 'true') {
       return;
@@ -90,7 +96,21 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
     }
 
     container.hidden = false;
-    const component = deps.mount({ container, sessionContext: body.sessionContext });
+    let component: ReturnType<typeof deps.mount> | undefined;
+    try {
+      component = deps.mount({ container, sessionContext: body.sessionContext });
+      setupComponent(component);
+      component.open();
+    } catch {
+      // mount() throws for e.g. an unreachable loader or an invalid context: use the redirect flow
+      try { component?.destroy(); } catch { /* ignore */ }
+      container.hidden = true;
+      setBusy(false);
+      deps.navigate(link.href);
+    }
+  });
+
+  function setupComponent(component: ReturnType<typeof deps.mount>) {
     component.onComplete(async () => {
       const redirect = await poll();
       if (redirect) {
@@ -112,8 +132,7 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
       container.hidden = true;
       setBusy(false);
     });
-    component.open();
-  });
+  }
 }
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {

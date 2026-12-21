@@ -146,4 +146,51 @@ describe('setupVerIdEmbedded', () => {
     expect(f).toHaveBeenCalledTimes(2);
     expect(t.mount).toHaveBeenCalledTimes(2);
   });
+  test('a throwing mount cleans up and falls back to the href', async () => {
+    const t = setup(jest.fn().mockResolvedValue(json({ sessionContext: 'ctx' })));
+    t.mount.mockImplementation(() => { throw new Error('loader not on ver.id'); });
+    await t.click();
+    expect(t.navigate).toHaveBeenCalledWith(t.link.href);
+    expect(t.embed().hidden).toBe(true);
+    expect(t.link.hasAttribute('aria-disabled')).toBe(false);
+    expect(t.err().hidden).toBe(true);
+  });
+
+  test('a throwing open destroys the component and falls back to the href', async () => {
+    const t = setup(jest.fn().mockResolvedValue(json({ sessionContext: 'ctx' })));
+    t.component.open.mockImplementation(() => { throw new Error('boom'); });
+    await t.click();
+    expect(t.component.destroy).toHaveBeenCalled();
+    expect(t.navigate).toHaveBeenCalledWith(t.link.href);
+    expect(t.embed().hidden).toBe(true);
+    expect(t.link.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  test('modified and non-primary clicks are left to the browser', async () => {
+    const f = jest.fn();
+    const t = setup(f);
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+      const ev = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+      t.link.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(false);
+    }
+    await new Promise(r => setTimeout(r, 0));
+    expect(f).not.toHaveBeenCalled();
+    expect(t.link.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  test('the error is un-hidden and emptied before the text is set, so role=alert announces it', async () => {
+    const f = jest.fn().mockResolvedValue(json({ error: 'unavailable' }, 503));
+    const t = setup(f);
+    const steps: string[] = [];
+    const el = t.err();
+    const desc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
+    Object.defineProperty(el, 'textContent', {
+      configurable: true,
+      get() { return desc.get!.call(el); },
+      set(v: string) { steps.push(`${el.hidden ? 'hidden' : 'visible'}:${v}`); desc.set!.call(el, v); },
+    });
+    await t.click();
+    expect(steps).toEqual(['visible:', `visible:${ERROR_TEXT}`]);
+  });
 });

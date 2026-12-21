@@ -15,13 +15,23 @@ export interface RequestParams {
   method?: string;
   /** 'page' (default) is the login page, 'veridSession' starts an embedded VerID session */
   route?: 'page' | 'veridSession';
+  /** Origin header of the request, checked for the veridSession route (CSRF) */
+  origin?: string;
+}
+
+export interface LoginRequestHandlerProps extends LoginMethodsProps {
+  /** Origins that may start an embedded VerID session (the portal domains) */
+  verIdEmbeddedAllowedOrigins?: string[];
 }
 
 export class LoginRequestHandler {
   private readonly methods: LoginMethod[];
   private readonly verIdEmbeddedAuthenticator?: VerIdEmbeddedAuthenticator;
 
-  constructor(props: LoginMethodsProps) {
+  private readonly allowedOrigins: string[];
+
+  constructor(props: LoginRequestHandlerProps) {
+    this.allowedOrigins = props.verIdEmbeddedAllowedOrigins ?? [];
     this.verIdEmbeddedAuthenticator = props.verIdEmbeddedAuthenticator;
     this.methods = loginMethods(props);
   }
@@ -30,6 +40,12 @@ export class LoginRequestHandler {
     params: RequestParams,
     dynamoDBClient: DynamoDBClient,
   ): Promise<ApiGatewayV2Response> {
+    if (params.route === 'veridSession' && this.verIdEmbeddedAuthenticator && !this.originAllowed(params.origin)) {
+      // A POST that changes state (it sets a session cookie): only the portal itself may do this
+      logger.warn('Embedded VerID session requested from a disallowed origin');
+      return Response.json({ error: 'forbidden' }, 403);
+    }
+
     let session = new Session(params.cookies!, dynamoDBClient);
     await session.init();
     if (session.isLoggedIn() === true) {
@@ -76,9 +92,14 @@ export class LoginRequestHandler {
     ].filter(({ authMethods }) => authMethods.length > 0);
   }
 
+  private originAllowed(origin?: string) {
+    return !!origin && this.allowedOrigins.includes(origin);
+  }
+
   /**
-   * Starts an embedded VerID session on click. The state stays server side (in the session),
-   * the browser only gets the sessionContext for the VerID loader.
+   * Starts an embedded VerID session on click. The state is stored in the session; the browser
+   * gets the sessionContext for the VerID loader (the SDK encodes the state inside it, so it is
+   * not secret: the poll keys on the session cookie and the webhook is HMAC-signed).
    */
   private async startEmbeddedSession(session: Session) {
     if (!this.verIdEmbeddedAuthenticator) {

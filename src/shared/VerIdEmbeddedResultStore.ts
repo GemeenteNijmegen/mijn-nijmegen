@@ -80,8 +80,10 @@ export class VerIdEmbeddedResultStore {
       await this.client.send(new UpdateCommand({
         TableName: this.tableName,
         Key: this.key(state),
-        UpdateExpression: 'SET consumed = :true',
+        // The BSN is not needed any more once claimed: drop it from the record in the same write
+        UpdateExpression: 'SET consumed = :true REMOVE #result.bsn',
         ConditionExpression: 'attribute_not_exists(consumed)',
+        ExpressionAttributeNames: { '#result': 'result' },
         ExpressionAttributeValues: { ':true': true },
       }));
     } catch (error) {

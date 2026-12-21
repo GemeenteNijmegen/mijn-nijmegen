@@ -43,6 +43,7 @@ function parseEvent(event: APIGatewayProxyEventV2): RequestParams {
     cookies: event?.cookies?.join(';'),
     method: event?.queryStringParameters?.method,
     route: event?.routeKey === 'POST /login/verid/session' ? 'veridSession' : 'page',
+    origin: event?.headers?.origin,
   };
 }
 
@@ -60,6 +61,7 @@ export async function handler(
     useGemachtigd: process.env.USE_GEMACHTIGD == 'true',
     verIdAuthenticator: verIdAuthenticator,
     verIdEmbeddedAuthenticator: verIdEmbeddedAuthenticator,
+    verIdEmbeddedAllowedOrigins: (process.env.VERID_EMBEDDED_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
     oidc: OIDC!,
   });
 

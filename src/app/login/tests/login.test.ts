@@ -154,7 +154,12 @@ describe('Test login page and urls', () => {
   describe('ID Wallet via VerID embedded', () => {
     const embedded: any = { start: jest.fn() };
     const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid' };
-    const sessionParams = { cookies: '', route: 'veridSession' as const };
+    const origin = 'https://mijn.test.nijmegen.nl';
+    const sessionParams = { cookies: '', route: 'veridSession' as const, origin };
+
+    const embeddedHandler = () => new LoginRequestHandler({
+      ...props, verIdEmbeddedAuthenticator: embedded, verIdEmbeddedAllowedOrigins: [origin], oidc: mockedOidcClient(),
+    });
 
     beforeEach(() => {
       embedded.start.mockReset();
@@ -177,7 +182,7 @@ describe('Test login page and urls', () => {
     });
 
     test('the veridSession route returns the session context and stores the state', async () => {
-      const handler = new LoginRequestHandler({ ...props, verIdEmbeddedAuthenticator: embedded, oidc: mockedOidcClient() });
+      const handler = embeddedHandler();
       const result = await handler.handleRequest(sessionParams, dynamoDBClient);
       expect(result.statusCode).toBe(200);
       expect(JSON.parse(result.body!)).toEqual({ sessionContext: { fake: 'context' } });
@@ -193,9 +198,20 @@ describe('Test login page and urls', () => {
 
     test('the veridSession route returns 503 and no session when start fails', async () => {
       embedded.start.mockRejectedValue(new Error('down'));
-      const handler = new LoginRequestHandler({ ...props, verIdEmbeddedAuthenticator: embedded, oidc: mockedOidcClient() });
+      const handler = embeddedHandler();
       const result = await handler.handleRequest(sessionParams, dynamoDBClient);
       expect(result.statusCode).toBe(503);
+      expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+    });
+
+    test('the veridSession route is 403 for another or a missing origin, without starting a session', async () => {
+      const handler = embeddedHandler();
+      for (const other of ['https://evil.example.com', undefined]) {
+        const result = await handler.handleRequest({ ...sessionParams, origin: other }, dynamoDBClient);
+        expect(result.statusCode).toBe(403);
+        expect(JSON.parse(result.body!)).toEqual({ error: 'forbidden' });
+      }
+      expect(embedded.start).not.toHaveBeenCalled();
       expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
     });
 
@@ -208,8 +224,8 @@ describe('Test login page and urls', () => {
 
     test('the veridSession route for a logged-in session returns a redirect to home', async () => {
       ddbMock.on(GetItemCommand).resolves({ Item: { data: { M: { loggedin: { BOOL: true } } } } });
-      const handler = new LoginRequestHandler({ ...props, verIdEmbeddedAuthenticator: embedded, oidc: mockedOidcClient() });
-      const result = await handler.handleRequest({ cookies: 'session=12345', route: 'veridSession' }, dynamoDBClient);
+      const handler = embeddedHandler();
+      const result = await handler.handleRequest({ cookies: 'session=12345', route: 'veridSession', origin }, dynamoDBClient);
       expect(result.statusCode).toBe(200);
       expect(JSON.parse(result.body!)).toEqual({ redirect: '/' });
       expect(embedded.start).not.toHaveBeenCalled();

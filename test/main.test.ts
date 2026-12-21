@@ -155,8 +155,28 @@ test('The VerID embedded feature flag reaches the login, auth and webhook lambda
   const flagsOf = (template: Template) => Object.values(template.findResources('AWS::Lambda::Function'))
     .map((resource: any) => resource.Properties.Environment?.Variables?.USE_VERID_EMBEDDED)
     .filter(flag => flag !== undefined);
-  expect(flagsOf(apiTemplateOf(config))).toEqual(['false', 'false']);
+  expect(flagsOf(apiTemplateOf(config))).toEqual([]);
   expect(flagsOf(apiTemplateOf({ ...config, useVerIdEmbedded: true }))).toEqual(['true', 'true', 'true']);
+});
+
+test('Without the flag the login and auth lambdas get no embedded environment and no access to its secrets', () => {
+  const off = apiTemplateOf(config);
+  const variables = Object.values(off.findResources('AWS::Lambda::Function'))
+    .flatMap((resource: any) => Object.keys(resource.Properties.Environment?.Variables ?? {}));
+  expect(variables.filter(name => name.startsWith('VERID_EMBEDDED_') || name === 'USE_VERID_EMBEDDED')).toEqual([]);
+  const secretActions = Object.values(off.findResources('AWS::IAM::Policy'))
+    .flatMap((policy: any) => policy.Properties.PolicyDocument.Statement)
+    .filter((statement: any) => JSON.stringify(statement.Action).includes('secretsmanager:GetSecretValue'));
+  expect(JSON.stringify(secretActions)).not.toContain('/cdk/mijn-nijmegen/verid-embedded/');
+  expect(JSON.stringify(off.toJSON())).not.toContain('VERID_EMBEDDED_ALLOWED_ORIGINS');
+
+  const on = apiTemplateOf({ ...config, useVerIdEmbedded: true });
+  expect(JSON.stringify(Object.values(on.findResources('AWS::IAM::Policy')))).toContain('/cdk/mijn-nijmegen/verid-embedded/');
+  on.hasResourceProperties('AWS::Lambda::Function', {
+    Environment: { Variables: Match.objectLike({
+      VERID_EMBEDDED_ALLOWED_ORIGINS: `https://${Statics.subDomain('test')}.nijmegen.nl,https://${Statics.cspSubDomain('test')}.csp-nijmegen.nl`,
+    }) },
+  });
 });
 
 test('The VerID embedded routes only exist with the flag', () => {

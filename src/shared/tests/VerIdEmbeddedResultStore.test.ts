@@ -56,7 +56,8 @@ describe('VerIdEmbeddedResultStore', () => {
     expect(await store().claim('s1')).toEqual({ status: 'completed', bsn: '900222670' });
     expect(await store().claim('s1')).toEqual({ status: 'failed', reason: 'already_used' });
     const input = ddbMock.commandCalls(UpdateCommand)[0].args[0].input;
-    expect(input.UpdateExpression).toBe('SET consumed = :true');
+    expect(input.UpdateExpression).toBe('SET consumed = :true REMOVE #result.bsn');
+    expect(input.ExpressionAttributeNames).toEqual({ '#result': 'result' });
     expect(input.ConditionExpression).toBe('attribute_not_exists(consumed)');
   });
 

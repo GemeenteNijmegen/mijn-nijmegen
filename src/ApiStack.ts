@@ -412,12 +412,21 @@ export class ApiStack extends Stack implements Configurable {
         NODE_OPTIONS: this.configuration.nodeOptions ?? '',
         USE_GEMACHTIGD: this.configuration.useGemachtigd ? 'true' : 'false',
         ...this.verIdEnvironment(),
-        ...this.verIdEmbeddedEnvironment(),
+        ...(this.configuration.useVerIdEmbedded && {
+          ...this.verIdEmbeddedEnvironment(),
+          // Only the portal itself may start an embedded session (CSRF), same domains as CloudfrontStack
+          VERID_EMBEDDED_ALLOWED_ORIGINS: [
+            `https://${Statics.subDomain(this.configuration.branch)}.nijmegen.nl`,
+            `https://${Statics.cspSubDomain(this.configuration.branch)}.csp-nijmegen.nl`,
+          ].join(','),
+        }),
       },
     });
     oidcSecret.grantRead(loginFunction.lambda);
     this.grantVerIdAccess(loginFunction.lambda);
-    this.grantVerIdEmbeddedAccess(loginFunction.lambda);
+    if (this.configuration.useVerIdEmbedded) {
+      this.grantVerIdEmbeddedAccess(loginFunction.lambda);
+    }
     return loginFunction;
   }
 
@@ -466,7 +475,7 @@ export class ApiStack extends Stack implements Configurable {
         DIGID_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmDIGIDScope),
         EHERKENNING_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmEherkenningScope),
         ...this.verIdEnvironment(),
-        ...this.verIdEmbeddedEnvironment(),
+        ...(this.configuration.useVerIdEmbedded && this.verIdEmbeddedEnvironment()),
 
         // Haal Centraal
         HAAL_CENTRAAL_CERT_SSM: haalCentraalConfig.clientCert.parameterName,
@@ -491,7 +500,9 @@ export class ApiStack extends Stack implements Configurable {
     openKlantConfig.endpoint.grantRead(authFunction.lambda);
     oidcSecret.grantRead(authFunction.lambda);
     this.grantVerIdAccess(authFunction.lambda);
-    this.grantVerIdEmbeddedAccess(authFunction.lambda);
+    if (this.configuration.useVerIdEmbedded) {
+      this.grantVerIdEmbeddedAccess(authFunction.lambda);
+    }
 
     return authFunction;
   }

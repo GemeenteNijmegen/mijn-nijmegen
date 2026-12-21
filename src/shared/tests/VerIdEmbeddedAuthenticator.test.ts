@@ -1,3 +1,4 @@
+import { logger } from '../Logger';
 import { VerIdEmbeddedAuthenticator } from '../VerIdEmbeddedAuthenticator';
 
 const VALID_BSN = '900222670';
@@ -88,6 +89,20 @@ describe('VerIdEmbeddedAuthenticator', () => {
     expect(await authenticator.handleWebhook('body', {})).toEqual({ statusCode: 500 });
     expect(results.exists).not.toHaveBeenCalled();
     expect(results.save).not.toHaveBeenCalled();
+  });
+
+  test('does not log the state from the cause message of a SessionFinishError', async () => {
+    const cause = Object.assign(new Error('no code verifier found for state secret-state-123'), { name: 'NoVerifierError' });
+    const { authenticator } = setup(jest.fn().mockRejectedValue(namedError('SessionFinishError', { state: 'secret-state-123', cause })));
+    const spies = (['debug', 'info', 'warn', 'error'] as const).map(level => jest.spyOn(logger, level).mockImplementation(() => undefined));
+    try {
+      expect(await authenticator.handleWebhook('body', {})).toEqual({ statusCode: 500 });
+      const logged = JSON.stringify(spies.flatMap(spy => spy.mock.calls));
+      expect(logged).not.toContain('secret-state-123');
+      expect(logged).toContain('NoVerifierError');
+    } finally {
+      spies.forEach(spy => spy.mockRestore());
+    }
   });
 
   test('rethrows unexpected errors', async () => {
