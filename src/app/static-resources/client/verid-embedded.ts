@@ -23,6 +23,12 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
     return;
   }
 
+  /** The mounted card. It stays after an error (the card shows it), until the next click replaces it */
+  let current: ReturnType<typeof deps.mount> | undefined;
+  /** An error ended the flow of the current card: a new attempt needs a new session */
+  let failed = false;
+
+  /** Busy while requesting a session or polling, not while the card is open: the button then reopens it */
   const setBusy = (busy: boolean) => {
     if (busy) {
       link.setAttribute('aria-disabled', 'true');
@@ -65,8 +71,16 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
     if (link.getAttribute('aria-disabled') === 'true') {
       return;
     }
+    if (current && !failed) {
+      // On a phone this reopens the drawer the user closed, on desktop it does nothing
+      current.open();
+      return;
+    }
     setBusy(true);
     errorEl.hidden = true;
+    current?.destroy();
+    current = undefined;
+    failed = false;
 
     let response: Response;
     try {
@@ -96,14 +110,15 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
     }
 
     container.hidden = false;
-    let component: ReturnType<typeof deps.mount> | undefined;
     try {
-      component = deps.mount({ container, sessionContext: body.sessionContext });
-      setupComponent(component);
-      component.open();
+      current = deps.mount({ container, sessionContext: body.sessionContext });
+      setupComponent(current);
+      current.open();
+      setBusy(false);
     } catch {
       // mount() throws for e.g. an unreachable loader or an invalid context: use the redirect flow
-      try { component?.destroy(); } catch { /* ignore */ }
+      try { current?.destroy(); } catch { /* ignore */ }
+      current = undefined;
       container.hidden = true;
       setBusy(false);
       deps.navigate(link.href);
@@ -112,25 +127,28 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
 
   function setupComponent(component: ReturnType<typeof deps.mount>) {
     component.onComplete(async () => {
+      setBusy(true);
       const redirect = await poll();
       if (redirect) {
         deps.navigate(redirect);
       } else {
         component.destroy();
+        current = undefined;
         showError();
         setBusy(false);
       }
     });
     component.onError((e) => {
+      failed = true;
       if (e.error === 'loader_unavailable') {
         deps.navigate(link.href);
       }
-      // Other errors are shown by the Ver.iD card itself
+      // Other errors are shown by the Ver.iD card itself. Its "Try again" can still complete this flow, so keep listening
     });
     component.onCancel(() => {
       component.destroy();
+      current = undefined;
       container.hidden = true;
-      setBusy(false);
     });
   }
 }

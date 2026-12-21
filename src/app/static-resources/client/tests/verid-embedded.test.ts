@@ -59,7 +59,7 @@ describe('setupVerIdEmbedded', () => {
     expect(f).toHaveBeenCalledWith('/login/verid/session', {
       method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' },
     });
-    expect(t.link.getAttribute('aria-disabled')).toBe('true');
+    expect(t.link.hasAttribute('aria-disabled')).toBe(false); // Usable: it reopens the drawer on a phone
     expect(t.embed().hidden).toBe(false);
     expect(t.mount).toHaveBeenCalledWith({ container: t.embed(), sessionContext: 'ctx' });
     expect(t.component.open).toHaveBeenCalledTimes(1);
@@ -132,6 +132,66 @@ describe('setupVerIdEmbedded', () => {
     expect(t.navigate).not.toHaveBeenCalled();
     expect(t.component.destroy).not.toHaveBeenCalled();
     expect(t.embed().hidden).toBe(false);
+  });
+
+  test('a click while the card is mounted reopens it (closed phone drawer) in the same session', async () => {
+    const f = jest.fn().mockResolvedValue(json({ sessionContext: 'ctx' }));
+    const t = setup(f);
+    await t.click();
+    await t.click();
+    expect(t.component.open).toHaveBeenCalledTimes(2);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(t.mount).toHaveBeenCalledTimes(1);
+    expect(t.component.destroy).not.toHaveBeenCalled();
+  });
+
+  test('a click after an error in the card replaces it with a fresh session', async () => {
+    const f = jest.fn().mockResolvedValue(json({ sessionContext: 'ctx' }));
+    const t = setup(f);
+    await t.click();
+    await t.fire('onError', { error: 'server_error' });
+    expect(t.component.destroy).not.toHaveBeenCalled();
+    await t.click();
+    expect(t.component.destroy).toHaveBeenCalledTimes(1);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(t.mount).toHaveBeenCalledTimes(2);
+    // One card at a time: the old one is gone before the new one is mounted
+    expect(t.component.destroy.mock.invocationCallOrder[0]).toBeLessThan(t.mount.mock.invocationCallOrder[1]);
+    // The new card reopens like the first one
+    await t.click();
+    expect(t.mount).toHaveBeenCalledTimes(2);
+    expect(t.component.open).toHaveBeenCalledTimes(3);
+  });
+
+  test('clicks are ignored while the session is requested and while polling, also after Try again in the card', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const f = jest.fn().mockImplementation(() => new Promise<Response>(r => { answer = r; }));
+    const t = setup(f);
+    await t.click();
+    await t.click();
+    expect(f).toHaveBeenCalledTimes(1);
+    answer(json({ sessionContext: 'ctx' }));
+    await new Promise(r => setTimeout(r, 0));
+    await t.fire('onError', { error: 'server_error' });
+    await t.fire('onComplete'); // Try again in the card succeeded, the poll is now waiting
+    await t.click();
+    expect(f).toHaveBeenCalledTimes(2); // Session and poll: a new session would replace the state being polled
+    answer(json({ status: 'completed', redirect: '/' }));
+    await new Promise(r => setTimeout(r, 0));
+    expect(t.navigate).toHaveBeenCalledWith('/');
+  });
+
+  test('a click after a failed poll starts a fresh session', async () => {
+    const f = jest.fn()
+      .mockResolvedValueOnce(json({ sessionContext: 'ctx' }))
+      .mockResolvedValueOnce(json({ status: 'failed' }))
+      .mockResolvedValue(json({ sessionContext: 'ctx' }));
+    const t = setup(f);
+    await t.click();
+    await t.fire('onComplete');
+    await t.click();
+    expect(t.mount).toHaveBeenCalledTimes(2);
+    expect(t.err().hidden).toBe(true);
   });
 
   test('onCancel destroys, hides and re-enables; next click fetches a fresh session', async () => {
