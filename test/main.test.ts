@@ -2,12 +2,14 @@ import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import * as Dotenv from 'dotenv';
 import { ApiStack } from '../src/ApiStack';
-import { Configuration } from '../src/Configuration';
+import { Configuration, getEnvironmentConfiguration } from '../src/Configuration';
 import { DNSStack } from '../src/DNSStack';
 import { KeyStack } from '../src/keystack';
 import { ParameterStack } from '../src/ParameterStage';
 import { PipelineStack } from '../src/PipelineStack';
 import { SessionsStack } from '../src/SessionsStack';
+import { Statics } from '../src/statics';
+import { WafStack } from '../src/WafStack';
 
 const mockEnv = {
   account: '123456789012',
@@ -141,6 +143,113 @@ test('VerIdWiredIntoLoginAndAuthLambdas', () => {
   }
 });
 
+const apiTemplateOf = (configuration: Configuration) => {
+  const app = new App();
+  const keyStack = new KeyStack(app, 'keystack');
+  const sessionsStack = new SessionsStack(app, 'test', { key: keyStack.key });
+  const stack = new ApiStack(app, 'api', { sessionsTable: sessionsStack.sessionsTable, branch: 'test', configuration });
+  return Template.fromStack(stack);
+};
+
+test('The VerID embedded feature flag reaches the login, auth and webhook lambdas', () => {
+  const flagsOf = (template: Template) => Object.values(template.findResources('AWS::Lambda::Function'))
+    .map((resource: any) => resource.Properties.Environment?.Variables?.USE_VERID_EMBEDDED)
+    .filter(flag => flag !== undefined);
+  expect(flagsOf(apiTemplateOf(config))).toEqual(['false', 'false']);
+  expect(flagsOf(apiTemplateOf({ ...config, useVerIdEmbedded: true }))).toEqual(['true', 'true', 'true']);
+});
+
+test('The VerID embedded routes only exist with the flag', () => {
+  const routeKeys = ['POST /verid/webhook', 'POST /login/verid/session', 'GET /login/verid/status'];
+  const off = apiTemplateOf(config);
+  const on = apiTemplateOf({ ...config, useVerIdEmbedded: true });
+  for (const routeKey of routeKeys) {
+    off.resourcePropertiesCountIs('AWS::ApiGatewayV2::Route', { RouteKey: routeKey }, 0);
+    on.resourcePropertiesCountIs('AWS::ApiGatewayV2::Route', { RouteKey: routeKey }, 1);
+  }
+  expect(Statics.verIdWebhookPath).toEqual('/verid/webhook');
+  on.hasOutput('VerIdEmbeddedWebhookUrl', {});
+  expect(Object.keys(off.findOutputs('VerIdEmbeddedWebhookUrl'))).toHaveLength(0);
+
+  const embeddedEnv = ['USE_VERID_EMBEDDED', 'VERID_ISSUER_URI', 'VERID_SCOPE', 'VERID_ALLOW_TEST_NIN', 'VERID_CACHE_TABLE',
+    'VERID_EMBEDDED_CLIENT_ID', 'VERID_EMBEDDED_CLIENT_SECRET_ARN', 'VERID_EMBEDDED_WEBHOOK_SECRET_ARN'];
+  on.hasResourceProperties('AWS::Lambda::Function', {
+    Timeout: 10,
+    Environment: {
+      Variables: Match.objectLike({
+        ...Object.fromEntries(embeddedEnv.map(name => [name, Match.anyValue()])),
+        VERID_EMBEDDED_WEBHOOK_URL: 'https://mijn.test.nijmegen.nl/verid/webhook',
+      }),
+    },
+  });
+});
+
+test('VerIdEmbeddedParametersExist', () => {
+  const app = new App();
+  const stack = new ParameterStack(app, 'test', { configuration: config });
+  const template = Template.fromStack(stack);
+  template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/cdk/mijn-nijmegen/verid-embedded/client-id' });
+  template.hasResourceProperties('AWS::SecretsManager::Secret', { Name: '/cdk/mijn-nijmegen/verid-embedded/clientsecret' });
+  template.hasResourceProperties('AWS::SecretsManager::Secret', { Name: '/cdk/mijn-nijmegen/verid-embedded/webhook-secret' });
+});
+
+test('VerID embedded is only enabled on development', () => {
+  expect(getEnvironmentConfiguration('development').useVerIdEmbedded).toBe(true);
+  expect(getEnvironmentConfiguration('acceptance').useVerIdEmbedded).toBeFalsy();
+  expect(getEnvironmentConfiguration('production').useVerIdEmbedded).toBeFalsy();
+});
+
+describe('WAF and the VerID webhook', () => {
+  const rulesOf = (verIdWebhookPath?: string) => {
+    const app = new App();
+    const stack = new WafStack(app, 'waf', { env: { region: 'us-east-1' }, branch: 'test', verIdWebhookPath });
+    const acl: any = Object.values(Template.fromStack(stack).findResources('AWS::WAFv2::WebACL'))[0];
+    return acl.Properties.Rules as any[];
+  };
+  const managedStatement = (rule: any) => rule.Statement.ManagedRuleGroupStatement;
+
+  test('Bot control skips POST /verid/webhook when the path is set', () => {
+    const rules = rulesOf('/verid/webhook');
+    const botControl = rules.find(rule => rule.Name === 'AWS-ManagedRulesBotControlRuleSet');
+    expect(managedStatement(botControl).ScopeDownStatement).toEqual({
+      NotStatement: {
+        Statement: {
+          AndStatement: {
+            Statements: [
+              {
+                ByteMatchStatement: {
+                  FieldToMatch: { UriPath: {} },
+                  PositionalConstraint: 'EXACTLY',
+                  SearchString: '/verid/webhook',
+                  TextTransformations: [{ Priority: 0, Type: 'NONE' }],
+                },
+              },
+              {
+                ByteMatchStatement: {
+                  FieldToMatch: { Method: {} },
+                  PositionalConstraint: 'EXACTLY',
+                  SearchString: 'POST',
+                  TextTransformations: [{ Priority: 0, Type: 'NONE' }],
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  test('No scope-down without the path, other rules never scoped down', () => {
+    const without = rulesOf(undefined);
+    for (const rule of without) {
+      expect(JSON.stringify(rule)).not.toContain('ScopeDownStatement');
+    }
+    for (const rule of rulesOf('/verid/webhook').filter(r => r.Name !== 'AWS-ManagedRulesBotControlRuleSet')) {
+      expect(JSON.stringify(rule)).not.toContain('ScopeDownStatement');
+    }
+  });
+});
+
 test('Log level follows the configuration, INFO by default', () => {
   const levelOf = (configuration: Configuration) => {
     const app = new App();
@@ -160,7 +269,7 @@ test('StackHasParameters', () => {
   const app = new App();
   const stack = new ParameterStack(app, 'test', { configuration: config });
   const template = Template.fromStack(stack);
-  template.resourceCountIs('AWS::SSM::Parameter', 26);
+  template.resourceCountIs('AWS::SSM::Parameter', 27);
   expect(JSON.stringify(template.toJSON())).not.toMatch(/yivi/i);
 });
 
@@ -169,7 +278,7 @@ test('StackHasSecrets', () => {
   const app = new App();
   const stack = new ParameterStack(app, 'test', { configuration: config });
   const template = Template.fromStack(stack);
-  template.resourceCountIs('AWS::SecretsManager::Secret', 11);
+  template.resourceCountIs('AWS::SecretsManager::Secret', 13);
   template.hasResourceProperties('AWS::SecretsManager::Secret', { Name: '/cdk/mijn-nijmegen/verid/clientsecret' });
 });
 

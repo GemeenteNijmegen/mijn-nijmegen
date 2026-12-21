@@ -57,6 +57,10 @@ export class ApiStage extends Stage {
     });
     cloudfrontStack.addDependency(usEastStack);
 
-    new WafStack(this, 'waf-stack', { env: { region: 'us-east-1' }, branch: branchName });
+    new WafStack(this, 'waf-stack', {
+      env: { region: 'us-east-1' },
+      branch: branchName,
+      verIdWebhookPath: props.configuration.useVerIdEmbedded ? Statics.verIdWebhookPath : undefined,
+    });
   }
 }

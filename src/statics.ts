@@ -52,6 +52,25 @@ export abstract class Statics {
   static readonly _VerIdRedirectUrl: string = '/cdk/mijn-nijmegen/verid/redirect-url';
   static readonly _VerIdScope: string = '/cdk/mijn-nijmegen/verid/scope';
 
+  /**
+   * VerID embedded flow configuration (a separate flow in VerID Studio).
+   * The issuer URI and scope are shared with the redirect flow above.
+   */
+  static readonly _VerIdEmbeddedClientId: string = '/cdk/mijn-nijmegen/verid-embedded/client-id';
+  static readonly _VerIdEmbeddedClientSecret: string = '/cdk/mijn-nijmegen/verid-embedded/clientsecret';
+  static readonly _VerIdEmbeddedWebhookSecret: string = '/cdk/mijn-nijmegen/verid-embedded/webhook-secret';
+
+  /**
+   * Where the embedded loader script and its iframe come from (CSP script-src and frame-src).
+   * The browser SDK only accepts an `embedded_loader_uri` on ver.id or a subdomain of it.
+   */
+  static readonly verIdEmbeddedLoaderOrigin: string = 'https://*.ver.id';
+
+  /**
+   * Path VerID posts the embedded flow results to (behind CloudFront, registered in VerID Studio)
+   */
+  static readonly verIdWebhookPath: string = '/verid/webhook';
+
   // MARK: API config (mTLS)
   /**
    * Certificate private key for mTLS

@@ -77,6 +77,9 @@ export class CloudfrontStack extends Stack {
       this.addGemachtigdStaticResources(cloudfrontDistribution);
       this.addGemachtigdPortaal(cloudfrontDistribution);
     }
+    if (props.configuration?.useVerIdEmbedded) {
+      this.addVerIdWebhook(cloudfrontDistribution);
+    }
     this.addStaticResources(cloudfrontDistribution);
     this.addDnsRecords(cloudfrontDistribution);
   }
@@ -97,6 +100,24 @@ export class CloudfrontStack extends Stack {
         originRequestPolicy: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         allowedMethods: AllowedMethods.ALLOW_ALL,
+      },
+    );
+  }
+
+  /**
+   * VerID posts the embedded flow results here. Forward all headers (the default behavior
+   * only forwards an allow-list, which drops the HMAC signature header) and never cache.
+   * HTTPS only: a server posting a webhook must not be redirected.
+   */
+  addVerIdWebhook(cloudfrontDistribution: Distribution) {
+    cloudfrontDistribution.addBehavior(
+      Statics.verIdWebhookPath,
+      new HttpOrigin(this.props.hostDomain),
+      {
+        cachePolicy: CachePolicy.CACHING_DISABLED,
+        originRequestPolicy: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        allowedMethods: AllowedMethods.ALLOW_ALL,
+        viewerProtocolPolicy: ViewerProtocolPolicy.HTTPS_ONLY,
       },
     );
   }
@@ -331,14 +352,16 @@ export class CloudfrontStack extends Stack {
    * @returns string csp header values
    */
   cspHeaderValue() {
+    // VerID embedded: the loader script and the iframe with the card come from VerID
+    const verIdEmbedded = this.props.configuration?.useVerIdEmbedded ? ` ${Statics.verIdEmbeddedLoaderOrigin}` : '';
     const cspValues = `default-src 'self';
 frame-ancestors 'none';
-frame-src 'self';
+frame-src 'self'${verIdEmbedded};
 base-uri 'self';
 form-action 'self';
 connect-src 'self';
 style-src 'self';
-script-src 'self' https://siteimproveanalytics.com;
+script-src 'self' https://siteimproveanalytics.com${verIdEmbedded};
 font-src 'self';
 img-src 'self' data: https://*.siteimproveanalytics.io;
 object-src 'none';

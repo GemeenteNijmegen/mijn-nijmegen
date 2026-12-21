@@ -58,6 +58,7 @@ export class ssmParamsConstruct extends Construct {
      */
     this.addSignicatOidcParameters();
     this.addVerIdParameters();
+    this.addVerIdEmbeddedParameters();
 
     new SSM.StringParameter(this, 'ssm_auth_3', {
       stringValue: 'openid',
@@ -262,6 +263,26 @@ export class ssmParamsConstruct extends Construct {
       parameterName: Statics._VerIdScope,
       description: 'Mijn-Nijmegen VerID Config - [Scopes](https://docs.ver.id/platform/authentication/scopes) to request, e.g. \'openid testNin\' for test wallets on dev/acceptance, refused on production (prod: \'openid nin\')',
       stringValue: 'openid nin',
+    });
+  }
+
+  /**
+   * The embedded flow is a separate flow in VerID Studio, with its own credentials.
+   * Issuer URI and scope are shared with the redirect flow (addVerIdParameters).
+   */
+  addVerIdEmbeddedParameters() {
+    new StringParameter(this, 'verid-embedded-client-id', {
+      parameterName: Statics._VerIdEmbeddedClientId,
+      description: 'Mijn-Nijmegen VerID Embedded Config - Embedded flow id (used as OAuth client id)',
+      stringValue: '-',
+    });
+    new Secret(this, 'verid-embedded-client-secret', {
+      secretName: Statics._VerIdEmbeddedClientSecret,
+      description: 'Mijn-Nijmegen VerID Embedded Config - Client secret of the embedded flow (OAUTH secret, key as base64url)',
+    });
+    new Secret(this, 'verid-embedded-webhook-secret', {
+      secretName: Statics._VerIdEmbeddedWebhookSecret,
+      description: 'Mijn-Nijmegen VerID Embedded Config - Webhook secret of the embedded flow (checks the HMAC signature of the webhook)',
     });
   }
 

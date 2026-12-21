@@ -120,6 +120,12 @@ export interface Configuration {
   readonly useYiviVerId?: boolean;
 
   /**
+   * Feature flag: log in with an ID Wallet in Ver.iD's embedded card on the login page (next to the redirect flow of `useYiviVerId`)
+   * @default false
+   */
+  readonly useVerIdEmbedded?: boolean;
+
+  /**
    * Sets the log level for parts of this application
    * @default INFO
    */
@@ -160,6 +166,7 @@ const EnvironmentConfigurations: { [key: string]: Configuration } = {
     useGemachtigd: true,
     gemachtigdePortaalGatewayHost: 'gemachtigd-api.mijn.mijn-dev.csp-nijmegen.nl',
     useYiviVerId: true,
+    useVerIdEmbedded: true,
   },
   acceptance: {
     branch: 'acceptance',
