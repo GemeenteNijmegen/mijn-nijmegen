@@ -53,6 +53,7 @@
     "src/app/producten/producten-function.ts",
     "src/app/taken/taken-function.ts",
     "src/app/uitkeringen/uitkering-function.ts",
+    "src/app/veridwebhook/veridWebhook-function.ts",
     "src/app/zaken/zaken-function.ts",
     "!.projenrc.ts",
     "!projenrc/**/*.ts"
@@ -176,6 +177,7 @@
           "src/app/producten/producten.lambda.ts",
           "src/app/taken/taken.lambda.ts",
           "src/app/uitkeringen/uitkering.lambda.ts",
+          "src/app/veridwebhook/veridWebhook.lambda.ts",
           "src/app/zaken/zaken.lambda.ts",
           ".projenrc.ts",
           "projenrc/**/*.ts"

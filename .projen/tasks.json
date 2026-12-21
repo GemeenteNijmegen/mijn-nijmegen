@@ -97,6 +97,9 @@
           "spawn": "bundle:app/uitkeringen/uitkering.lambda"
         },
         {
+          "spawn": "bundle:app/veridwebhook/veridWebhook.lambda"
+        },
+        {
           "spawn": "bundle:app/zaken/zaken.lambda"
         }
       ]
@@ -420,6 +423,47 @@
             "--target=node24",
             "--platform=node",
             "--outfile=assets/app/uitkeringen/uitkering.lambda/index.js",
+            "--packages=bundle",
+            "--tsconfig=test/tsconfig.json",
+            "--external:@aws-sdk/*",
+            "--loader:.mustache=text",
+            "--watch"
+          ]
+        }
+      ]
+    },
+    "bundle:app/veridwebhook/veridWebhook.lambda": {
+      "name": "bundle:app/veridwebhook/veridWebhook.lambda",
+      "description": "Create a JavaScript bundle from src/app/veridwebhook/veridWebhook.lambda.ts",
+      "steps": [
+        {
+          "execArgs": [
+            "esbuild",
+            "--bundle",
+            "src/app/veridwebhook/veridWebhook.lambda.ts",
+            "--target=node24",
+            "--platform=node",
+            "--outfile=assets/app/veridwebhook/veridWebhook.lambda/index.js",
+            "--packages=bundle",
+            "--tsconfig=test/tsconfig.json",
+            "--external:@aws-sdk/*",
+            "--loader:.mustache=text"
+          ]
+        }
+      ]
+    },
+    "bundle:app/veridwebhook/veridWebhook.lambda:watch": {
+      "name": "bundle:app/veridwebhook/veridWebhook.lambda:watch",
+      "description": "Continuously update the JavaScript bundle from src/app/veridwebhook/veridWebhook.lambda.ts",
+      "steps": [
+        {
+          "execArgs": [
+            "esbuild",
+            "--bundle",
+            "src/app/veridwebhook/veridWebhook.lambda.ts",
+            "--target=node24",
+            "--platform=node",
+            "--outfile=assets/app/veridwebhook/veridWebhook.lambda/index.js",
             "--packages=bundle",
             "--tsconfig=test/tsconfig.json",
             "--external:@aws-sdk/*",

@@ -27,6 +27,7 @@
     "src/app/producten/producten-function.ts",
     "src/app/taken/taken-function.ts",
     "src/app/uitkeringen/uitkering-function.ts",
+    "src/app/veridwebhook/veridWebhook-function.ts",
     "src/app/zaken/zaken-function.ts",
     "test/tsconfig.json",
     "tsconfig.json"
