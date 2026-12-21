@@ -56,9 +56,9 @@ sequenceDiagram
 
 Als `USE_VERID_EMBEDDED=true` (flag `useVerIdEmbedded`, alleen op development aan) draait de ID Wallet-login in een Ver.iD-kaart op de loginpagina zelf, zonder redirect. Dit is een aparte flow in Ver.iD Studio, met eigen client id, client secret en webhook secret. De issuer-URI en de scope komen uit dezelfde `/cdk/mijn-nijmegen/verid/*`-parameters als de redirect-flow. Beide flags kunnen tegelijk aan staan.
 
-De sessie wordt gestart bij de klik, niet bij het renderen van `/login`. De `state` blijft in de backend (in de sessie), de browser krijgt alleen de `sessionContext`. De uitkomst komt niet via de browser maar via een webhook van Ver.iD naar `https://<subdomein>.nijmegen.nl/verid/webhook` (via CloudFront en WAF). De webhook-lambda controleert de HMAC-handtekening, haalt de BSN uit het token en bewaart het resultaat in de VERID_CACHE_TABLE. De browser pollt `/login/verid/status` met de sessiecookie en wordt pas ingelogd als het resultaat er is. Het resultaat is eenmalig te claimen (`consumed`) en verloopt na 600 s.
+De sessie wordt gestart bij de klik, niet bij het renderen van `/login`. De `state` wordt in de sessie bewaard. De browser krijgt de `sessionContext`; de SDK codeert de state daarin (ondoorzichtig) en de browserclient zet hem op het host-element, dus de state is niet geheim. Dat levert niets op: de poll werkt op de sessiecookie en de webhook is HMAC-getekend. `POST /login/verid/session` accepteert alleen een `Origin` uit `VERID_EMBEDDED_ALLOWED_ORIGINS` (de portaaldomeinen), anders 403. De uitkomst komt niet via de browser maar via een webhook van Ver.iD naar `https://<subdomein>.nijmegen.nl/verid/webhook` (via CloudFront en WAF). De webhook-lambda controleert de HMAC-handtekening, haalt de BSN uit het token en bewaart het resultaat in de VERID_CACHE_TABLE. De browser pollt `/login/verid/status` met de sessiecookie en wordt pas ingelogd als het resultaat er is. Het resultaat is eenmalig te claimen (`consumed`) en verloopt na 600 s.
 
-Cold start login/auth/webhook lambda: `verIdEmbeddedAuthenticatorFromEnv()` geeft `undefined` (en logt een error) als de flag uit staat, `testNin` niet is toegestaan of de setup mislukt. De andere loginmethodes blijven dan gewoon werken. `@ver-id/embedded-node-client` wordt pas na de flagcheck geladen.
+Cold start login/auth/webhook lambda: `verIdEmbeddedAuthenticatorFromEnv()` geeft `undefined` terug. Met de flag uit gebeurt dat stil; een error wordt alleen gelogd als `testNin` niet is toegestaan of de setup mislukt. De andere loginmethodes blijven dan gewoon werken. `@ver-id/embedded-node-client` wordt pas na de flagcheck geladen.
 
 ```mermaid
 sequenceDiagram
@@ -97,8 +97,10 @@ sequenceDiagram
 |------|----------|-----------|
 | Opstart | Flag uit of setup mislukt | Geen authenticator: sessie-route geeft 404, webhook 404, knop volgt de href |
 | Browser | Loader geblokkeerd (CSP) of onbereikbaar (`loader_unavailable`) | Browser volgt de `href` (`/login?method=IDWallet`): de redirect-flow als die aan staat |
+| Browser | `mount` gooit (loader niet op ver.id / ongeldige context) | Opruimen en de browser volgt de `href` |
 | Browser | Geen JS of netwerkfout bij `/login/verid/session` | Zelfde fallback naar de `href` |
 | /login/verid/session | Ver.iD `createSession` faalt | 503, fouttekst bij de knop |
+| /login/verid/session | POST van een andere origin (of zonder `Origin`) | 403 `{ error: 'forbidden' }`, geen sessie |
 | /login/verid/session | Al ingelogd | `{ redirect: '/' }` |
 | Webhook | Ongeldige handtekening (`InvalidAssertionError`, `AuthorizationResponseError`) | 401, niets bewaard |
 | Webhook | Onbekend eventtype | 204, genegeerd |
@@ -106,6 +108,7 @@ sequenceDiagram
 | Webhook | Komt na `onComplete` | Poll geeft `pending` tot het resultaat er is (30 x 1 s) |
 | Webhook | Ver.iD levert opnieuw na een eindresultaat | 204, bestaand resultaat wordt niet overschreven |
 | Webhook | Tijdelijke fout bij inwisselen (`SessionFinishError`, geen resultaat) | 500, niets bewaard: Ver.iD probeert het opnieuw |
+| Webhook | Opslaan van het resultaat faalt na de token-uitwisseling | Retries van Ver.iD eindigen in 500; de gebruiker ziet de foutmelding na de poll van 30 s |
 | Webhook | Token zonder bruikbare BSN (verkeerde claim, `testNin` op prod, geen `NL_BSN`) of niet-openid-formaat | Opgeslagen als `failed`, 204 (geen retry), poll geeft `failed` |
 | Webhook | WAF blokkeert de webhook | Resultaat komt nooit: poll blijft `pending`, na 30 pogingen toont de browser de foutmelding |
 | Status | Geen cookie, sessie niet van `verid-embedded` of authenticator ontbreekt | `{ status: 'failed' }` |
