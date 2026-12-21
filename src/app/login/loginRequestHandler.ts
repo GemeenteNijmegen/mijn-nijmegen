@@ -8,16 +8,21 @@ import { LoginMethod, loginMethods, LoginMethodsProps } from './loginMethods';
 import * as loginTemplate from './templates/login.mustache';
 import { logger } from '../../shared/Logger';
 import { render } from '../../shared/render';
+import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
 
 export interface RequestParams {
   cookies?: string;
   method?: string;
+  /** 'page' (default) is the login page, 'veridSession' starts an embedded VerID session */
+  route?: 'page' | 'veridSession';
 }
 
 export class LoginRequestHandler {
   private readonly methods: LoginMethod[];
+  private readonly verIdEmbeddedAuthenticator?: VerIdEmbeddedAuthenticator;
 
   constructor(props: LoginMethodsProps) {
+    this.verIdEmbeddedAuthenticator = props.verIdEmbeddedAuthenticator;
     this.methods = loginMethods(props);
   }
 
@@ -29,7 +34,11 @@ export class LoginRequestHandler {
     await session.init();
     if (session.isLoggedIn() === true) {
       logger.debug('Already logged in, redirect to home');
-      return Response.redirect('/');
+      return params.route === 'veridSession' ? Response.json({ redirect: '/' }) : Response.redirect('/');
+    }
+
+    if (params.route === 'veridSession') {
+      return this.startEmbeddedSession(session);
     }
 
     if (params.method) {
@@ -40,6 +49,7 @@ export class LoginRequestHandler {
     const data = {
       title: 'Inloggen',
       authMethodGroups,
+      embedded: this.methods.some((method) => method.embedded),
       showGroupNames: authMethodGroups.length > 1, // When there is only one group, the group name is not shown on the login page
     };
 
@@ -57,7 +67,7 @@ export class LoginRequestHandler {
       groupName,
       authMethods: this.methods
         .filter((method) => method.group === name)
-        .map((method) => ({ methodName: method.name, methodNiceName: method.label })),
+        .map((method) => ({ methodName: method.name, methodNiceName: method.label, embedded: method.embedded })),
     });
 
     return [
@@ -66,12 +76,41 @@ export class LoginRequestHandler {
     ].filter(({ authMethods }) => authMethods.length > 0);
   }
 
+  /**
+   * Starts an embedded VerID session on click. The state stays server side (in the session),
+   * the browser only gets the sessionContext for the VerID loader.
+   */
+  private async startEmbeddedSession(session: Session) {
+    if (!this.verIdEmbeddedAuthenticator) {
+      return Response.json({ error: 'not_found' }, 404);
+    }
+    let started;
+    try {
+      started = await this.verIdEmbeddedAuthenticator.start();
+    } catch (error) {
+      logger.error('Starting an embedded VerID session failed', { error });
+      return Response.json({ error: 'unavailable' }, 503);
+    }
+    await session.createSession({
+      loggedin: { BOOL: false },
+      state: { S: started.state },
+      method: { S: 'IDWallet' },
+      provider: { S: 'verid-embedded' },
+    });
+    return Response.json({ sessionContext: started.sessionContext }, 200, session.getCookie({ sameSite: 'lax' }));
+  }
+
   private async startLogin(session: Session, name: string) {
     const method = this.methods.find((known) => known.name === name);
     if (!method) {
       // Switched off or renamed (e.g. yivi): the user may have an old link or a login page that is still open
       // The name is user input, so it is not logged: the error alarm counts every log line containing ERROR
       logger.warn('Unknown or disabled login method requested, back to login');
+      return Response.redirect('/login');
+    }
+    if (!method.start && method.embedded) {
+      // Embedded only: the redirect flow is not available, the login runs in the embedded card
+      logger.warn('Redirect login requested for an embedded-only method, back to login');
       return Response.redirect('/login');
     }
     if (!method.start) {
