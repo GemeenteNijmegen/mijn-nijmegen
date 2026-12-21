@@ -204,6 +204,26 @@ test('The VerID embedded routes only exist with the flag', () => {
   });
 });
 
+test('The VerID webhook lambda has no access to the sessions table', () => {
+  const template = apiTemplateOf({ ...config, useVerIdEmbedded: true });
+  const [[webhookId, webhook]] = Object.entries(template.findResources('AWS::Lambda::Function', {
+    Properties: { Description: 'VerID embedded webhook-lambda voor de Mijn Nijmegen-applicatie.' },
+  })) as [string, any][];
+  expect(webhook.Properties.Environment.Variables.SESSION_TABLE).toBeUndefined();
+
+  const roleId = webhook.Properties.Role['Fn::GetAtt'][0];
+  const statements = Object.values(template.findResources('AWS::IAM::Policy'))
+    .filter((policy: any) => JSON.stringify(policy.Properties.Roles).includes(roleId))
+    .flatMap((policy: any) => policy.Properties.PolicyDocument.Statement);
+  const dynamoResources = statements
+    .filter((statement: any) => JSON.stringify(statement.Action).includes('dynamodb:'))
+    .map((statement: any) => JSON.stringify(statement.Resource));
+  expect(webhookId).toBeDefined();
+  expect(dynamoResources.length).toBeGreaterThan(0);
+  // Only the VerID cache table (verifiers and results), never the sessions table
+  dynamoResources.forEach(resource => expect(resource).toMatch(/veridcachetable/));
+});
+
 test('VerIdEmbeddedParametersExist', () => {
   const app = new App();
   const stack = new ParameterStack(app, 'test', { configuration: config });

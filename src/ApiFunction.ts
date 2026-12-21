@@ -11,8 +11,12 @@ export interface ApiFunctionProps {
   apiFunction: { new(scope: Construct, id: string, props?: Lambda.FunctionProps): T };
   description: string;
   codePath: string;
-  table: aws_dynamodb.ITable;
-  tablePermissions: string;
+  /**
+   * Sessions table: the function gets read/write access and its name as SESSION_TABLE
+   * @default - no access to the sessions table (e.g. a server-to-server webhook)
+   */
+  table?: aws_dynamodb.ITable;
+  tablePermissions?: string;
   applicationUrlBase?: string;
   environment?: { [key: string]: string };
   monitorFilterPattern?: IFilterPattern;
@@ -43,12 +47,12 @@ export class ApiFunction extends Construct {
       environment: {
         APPLICATION_URL_BASE: props.applicationUrlBase || '',
         OIDC_SCOPE: SSM.StringParameter.valueForStringParameter(this, Statics.ssmOIDCScope),
-        SESSION_TABLE: props.table.tableName,
+        ...(props.table && { SESSION_TABLE: props.table.tableName }),
         ...props.environment,
       },
       ...props.functionProps,
     });
-    props.table.grantReadWriteData(this.lambda.grantPrincipal);
+    props.table?.grantReadWriteData(this.lambda.grantPrincipal);
 
     this.monitor(props.monitorFilterPattern);
   }

@@ -333,8 +333,7 @@ export class ApiStack extends Stack implements Configurable {
     const webhookFunction = new ApiFunction(this, 'verid-webhook-function', {
       description: 'VerID embedded webhook-lambda voor de Mijn Nijmegen-applicatie.',
       codePath: 'app/veridwebhook',
-      table: this.sessionsTable,
-      tablePermissions: 'ReadWrite',
+      // No sessions table: the webhook never touches a user session, the poll (auth lambda) logs the user in
       applicationUrlBase: this.baseUrl,
       apiFunction: VeridWebhookFunction,
       timeout: Duration.seconds(10), // Cold start (secrets) plus the token exchange with VerID
