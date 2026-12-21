@@ -49,5 +49,100 @@ sequenceDiagram
 - `src/shared/VerIdFromEnv.ts`: bouwt de client uit de environment, met de DynamoDB-cache voor de verifier
 - `src/shared/VerIdAuthenticator.ts`: `start()` en `finish()`, state-check en BSN uit het token
 - `src/app/login/loginRequestHandler.ts`: `setupVerIdRedirect()`
-- `src/app/auth/authRequestHandler.ts`: keuze op `provider` en `userFromVerIdLogin()`
+- `src/app/auth/AuthRequestHandler.ts`: keuze op `provider` en `userFromVerIdLogin()`
 - `@ver-id/core`: `openSession()` / `finishWithCode()`; de verifier komt uit `oauth4webapi`
+
+# Inloggen met ID Wallet via VerID embedded
+
+Als `USE_VERID_EMBEDDED=true` (flag `useVerIdEmbedded`, alleen op development aan) draait de ID Wallet-login in een Ver.iD-kaart op de loginpagina zelf, zonder redirect. Dit is een aparte flow in Ver.iD Studio, met eigen client id, client secret en webhook secret. De issuer-URI en de scope komen uit dezelfde `/cdk/mijn-nijmegen/verid/*`-parameters als de redirect-flow. Beide flags kunnen tegelijk aan staan.
+
+De sessie wordt gestart bij de klik, niet bij het renderen van `/login`. De `state` blijft in de backend (in de sessie), de browser krijgt alleen de `sessionContext`. De uitkomst komt niet via de browser maar via een webhook van Ver.iD naar `https://<subdomein>.nijmegen.nl/verid/webhook` (via CloudFront en WAF). De webhook-lambda controleert de HMAC-handtekening, haalt de BSN uit het token en bewaart het resultaat in de VERID_CACHE_TABLE. De browser pollt `/login/verid/status` met de sessiecookie en wordt pas ingelogd als het resultaat er is. Het resultaat is eenmalig te claimen (`consumed`) en verloopt na 600 s.
+
+Cold start login/auth/webhook lambda: `verIdEmbeddedAuthenticatorFromEnv()` geeft `undefined` (en logt een error) als de flag uit staat, `testNin` niet is toegestaan of de setup mislukt. De andere loginmethodes blijven dan gewoon werken. `@ver-id/embedded-node-client` wordt pas na de flagcheck geladen.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Browser
+  participant L as /login/verid/session
+  participant V as VerID
+  participant W as /verid/webhook
+  participant R as Resultaatopslag
+  participant A as /login/verid/status
+  participant S as Sessies
+
+  U->>L: Klik op Inloggen met ID Wallet (POST)
+  L->>V: createSession
+  L->>S: Sessie met state
+  L-->>U: sessionContext + cookie
+  U->>V: Laad kaart (loader + iframe), deel BSN
+  V->>W: Webhook met resultaat
+  W->>W: Controleer HMAC (finishSession)
+  W->>R: Bewaar completed of failed
+  W-->>V: 204
+  V-->>U: onComplete
+  loop Max 30 x 1 s
+    U->>A: Poll met sessiecookie
+    A->>R: Claim resultaat
+    A-->>U: pending
+  end
+  A->>S: Ingelogde sessie
+  A-->>U: completed + redirect /
+  U->>U: Naar /
+```
+
+## Waar de flow kan stoppen
+
+| Stap | Situatie | Resultaat |
+|------|----------|-----------|
+| Opstart | Flag uit of setup mislukt | Geen authenticator: sessie-route geeft 404, webhook 404, knop volgt de href |
+| Browser | Loader geblokkeerd (CSP) of onbereikbaar (`loader_unavailable`) | Browser volgt de `href` (`/login?method=IDWallet`): de redirect-flow als die aan staat |
+| Browser | Geen JS of netwerkfout bij `/login/verid/session` | Zelfde fallback naar de `href` |
+| /login/verid/session | Ver.iD `createSession` faalt | 503, fouttekst bij de knop |
+| /login/verid/session | Al ingelogd | `{ redirect: '/' }` |
+| Webhook | Ongeldige handtekening (`InvalidAssertionError`, `AuthorizationResponseError`) | 401, niets bewaard |
+| Webhook | Onbekend eventtype | 204, genegeerd |
+| Webhook | Komt vóór `onComplete` in de browser | Resultaat staat klaar, eerste poll geeft direct `completed` |
+| Webhook | Komt na `onComplete` | Poll geeft `pending` tot het resultaat er is (30 x 1 s) |
+| Webhook | Ver.iD levert opnieuw na een eindresultaat | 204, bestaand resultaat wordt niet overschreven |
+| Webhook | Tijdelijke fout bij inwisselen (`SessionFinishError`, geen resultaat) | 500, niets bewaard: Ver.iD probeert het opnieuw |
+| Webhook | Token zonder bruikbare BSN (verkeerde claim, `testNin` op prod, geen `NL_BSN`) of niet-openid-formaat | Opgeslagen als `failed`, 204 (geen retry), poll geeft `failed` |
+| Webhook | WAF blokkeert de webhook | Resultaat komt nooit: poll blijft `pending`, na 30 pogingen toont de browser de foutmelding |
+| Status | Geen cookie, sessie niet van `verid-embedded` of authenticator ontbreekt | `{ status: 'failed' }` |
+| Status | Tweede claim voor dezelfde state (tweede tab, replay) | `failed` (`already_used`), geen sessie |
+| Status | Resultaat `failed` | `{ status: 'failed' }`, foutmelding, knop weer actief |
+| Status | Opslaan van de ingelogde sessie faalt | 500 `failed` |
+| Browser | Gebruiker annuleert de kaart | Kaart verdwijnt, opnieuw klikken werkt |
+
+## Inrichting
+
+Ver.iD Studio (handmatig):
+
+- Maak een embedded authentication flow aan met de scope uit `/cdk/mijn-nijmegen/verid/scope`.
+- Registreer de webhook-URL `https://<subdomein>.nijmegen.nl/verid/webhook` (ook de output `VerIdEmbeddedWebhookUrl`).
+- Zet de toegestane embed-origins: de portaaldomeinen van deze omgeving (`Statics.subDomain` en `cspSubDomain`).
+
+SSM / Secrets Manager (`src/statics.ts`):
+
+- `/cdk/mijn-nijmegen/verid-embedded/client-id` (`_VerIdEmbeddedClientId`)
+- `/cdk/mijn-nijmegen/verid-embedded/clientsecret` (`_VerIdEmbeddedClientSecret`)
+- `/cdk/mijn-nijmegen/verid-embedded/webhook-secret` (`_VerIdEmbeddedWebhookSecret`)
+- Hergebruikt: `/cdk/mijn-nijmegen/verid/issuer-uri` en `/cdk/mijn-nijmegen/verid/scope`
+
+Infrastructuur, alleen met de flag aan:
+
+- CloudFront: behavior voor `/verid/webhook` met alle viewer-headers doorgestuurd (anders valt de HMAC-header weg), geen cache, alle methodes, alleen HTTPS (`src/CloudfrontStack.ts`).
+- WAF: Bot Control beoordeelt `POST /verid/webhook` niet (scope-down), want Ver.iD is geen browser. Rate limiting, IP-reputatie en de common rule set gelden nog wel (`src/WafStack.ts`).
+- CSP: `https://*.ver.id` in `script-src` en `frame-src`, dus alleen op development.
+- De HMAC-controle in `finishSession` blijft de authenticatie van de webhook.
+
+## Code
+
+- `src/shared/VerIdEmbeddedFromEnv.ts`: bouwt client, cache en resultaatopslag uit de environment (lazy import van de SDK)
+- `src/shared/VerIdEmbeddedAuthenticator.ts`: `start()`, `handleWebhook()` en `claim()`, BSN uit het token
+- `src/shared/VerIdEmbeddedResultStore.ts`: `save()`, `exists()` en eenmalige `claim()` in DynamoDB
+- `src/app/veridwebhook/veridWebhook.lambda.ts`: de webhook-lambda
+- `src/app/login/loginRequestHandler.ts`: route `veridSession`, `startEmbeddedSession()`
+- `src/app/auth/AuthRequestHandler.ts`: `handleVerIdEmbeddedStatus()`
+- `src/app/static-resources/client/verid-embedded.ts`: kaart mounten, pollen en fallback
+- `src/ApiStack.ts`, `src/CloudfrontStack.ts`, `src/WafStack.ts`, `src/statics.ts`: infra en configuratie
