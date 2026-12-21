@@ -164,6 +164,77 @@ describe('ID Wallet logins via VerID', () => {
   });
 });
 
+describe('VerID embedded status endpoint', () => {
+  function statusHandler(claim: jest.Mock | undefined) {
+    return new AuthRequestHandler({
+      cookies: `session=${sessionId}`,
+      fullUrl: new URL('https://localhost/login/verid/status'),
+      dynamoDBClient: new DynamoDBClient({ region: 'eu-west-1' }),
+      haalCentraalApi: new HaalCentraalApi({ baseUrl: 'https://localhost', apiclient: apiClient }),
+      OpenIdConnect: mockedOidcClient(true),
+      verIdEmbeddedAuthenticator: claim ? { claim } as any : undefined,
+      ...scopesAndAttributes,
+    });
+  }
+
+  test('no session gives failed without claiming', async () => {
+    const claim = jest.fn();
+    const handler = statusHandler(claim);
+    (handler as any).config.cookies = '';
+    const result = await handler.handleVerIdEmbeddedStatus();
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body!)).toEqual({ status: 'failed' });
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  test('a session of another provider gives failed without claiming', async () => {
+    setupSession('IDWallet', 'verid');
+    const claim = jest.fn();
+    const result = await statusHandler(claim).handleVerIdEmbeddedStatus();
+    expect(JSON.parse(result.body!)).toEqual({ status: 'failed' });
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  test('pending gives pending and no session write', async () => {
+    setupSession('IDWallet', 'verid-embedded');
+    const claim = jest.fn().mockResolvedValue('pending');
+    const result = await statusHandler(claim).handleVerIdEmbeddedStatus();
+    expect(claim).toHaveBeenCalledWith('verid-state');
+    expect(JSON.parse(result.body!)).toEqual({ status: 'pending' });
+    expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+  });
+
+  test('completed logs in and returns redirect with cookie', async () => {
+    setupSession('IDWallet', 'verid-embedded');
+    const claim = jest.fn().mockResolvedValue({ status: 'completed', bsn: '900222670' });
+    const result = await statusHandler(claim).handleVerIdEmbeddedStatus();
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body!)).toEqual({ status: 'completed', redirect: '/' });
+    expect(result.cookies).toContainEqual(expect.stringContaining('session='));
+    const puts = ddbMock.commandCalls(PutItemCommand).map(c => c.args[0].input as any);
+    const data = puts.map(p => p.Item?.data?.M).find(d => d?.loggedin);
+    expect(data.loggedin.BOOL).toBe(true);
+    expect(data.identifier.S).toBe('900222670');
+  });
+
+  test('an already used result gives failed and no logged-in session', async () => {
+    setupSession('IDWallet', 'verid-embedded');
+    const claim = jest.fn().mockResolvedValue({ status: 'failed', reason: 'already_used' });
+    const result = await statusHandler(claim).handleVerIdEmbeddedStatus();
+    expect(JSON.parse(result.body!)).toEqual({ status: 'failed' });
+    expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+  });
+
+  test('a failing logIn gives 500 failed', async () => {
+    setupSession('IDWallet', 'verid-embedded');
+    ddbMock.on(PutItemCommand).rejects(new Error('ddb down'));
+    const claim = jest.fn().mockResolvedValue({ status: 'completed', bsn: '900222670' });
+    const result = await statusHandler(claim).handleVerIdEmbeddedStatus();
+    expect(result.statusCode).toBe(500);
+    expect(JSON.parse(result.body!)).toEqual({ status: 'failed' });
+  });
+});
+
 describe('Auth handler', () => {
   test('Successful auth redirects to home', async () => {
     const dynamoDBClient = new DynamoDBClient({ region: 'eu-west-1' });

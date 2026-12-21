@@ -1,5 +1,5 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { Response } from '@gemeentenijmegen/apigateway-http/lib/V2/Response';
+import { ApiGatewayV2Response, Response } from '@gemeentenijmegen/apigateway-http/lib/V2/Response';
 import { Session } from '@gemeentenijmegen/session';
 import { Bsn } from '@gemeentenijmegen/utils';
 
@@ -10,6 +10,7 @@ import { OpenIDConnect, OpenIDConnectResult } from '../../shared/OpenIDConnect';
 import { OpenKlantApi } from '../../shared/OpenKlantApi';
 import { Organisation, Person, User } from '../../shared/User';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
+import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
 
 type AuthenticationMethod = 'digid' | 'eherkenning';
 const eHerkenningKvkNummerClaim = 'urn:etoegang:1.9:EntityConcernedID:KvKnr';
@@ -37,6 +38,11 @@ export interface AuthRequestHandlerProps {
    * When set (the VerID feature flag is on), logins that were started with VerID can be finished.
    */
   verIdAuthenticator?: VerIdAuthenticator;
+
+  /**
+   * When set (the VerID embedded feature flag is on), the embedded login can be finished by polling.
+   */
+  verIdEmbeddedAuthenticator?: VerIdEmbeddedAuthenticator;
 
   /**
    * OpenKlant API for fetching contact information
@@ -92,32 +98,7 @@ export class AuthRequestHandler {
 
       // Startup the session
       try {
-        const username = await user.getUserName();
-        const sessionData: any = {
-          loggedin: { BOOL: true },
-          identifier: { S: user.identifier },
-          bsn: { S: user.type == 'person' ? user.identifier : '' }, // TODO: remove when consuming pages (persoonsgegevens, uitkeringen, zaken) have been updated to use identifier
-          user_type: { S: user.type },
-          username: { S: username },
-          xsrf_token: { S: this.config.OpenIdConnect.generateState() },
-        };
-
-        // Fetch contact information if feature flag is enabled
-        if (this.config.contactgegevensLive && this.config.openKlantApi) { // TODO brp and contactinfo call should happen in parallel
-          try {
-            const contactInfo = await this.config.openKlantApi.getContactInfo(user.identifier, user.type);
-            if (contactInfo.email) {
-              sessionData.email = { S: contactInfo.email };
-            }
-            if (contactInfo.phonenumber) {
-              sessionData.phonenumber = { S: contactInfo.phonenumber };
-            }
-          } catch (error) {
-            logger.warn('Fetching contact info from OpenKlant failed, continuing without', { error });
-          }
-        }
-
-        await session.createSession(sessionData);
+        await this.logIn(session, user);
       } catch (error: any) {
         logger.error('Creating the logged-in session failed', { provider, error });
         return Response.error(500);
@@ -128,6 +109,69 @@ export class AuthRequestHandler {
       return Response.redirect('/login');
     }
     return Response.redirect('/', 302, [session.getCookie({ sameSite: 'lax' })]);
+  }
+
+  /**
+   * Poll endpoint of the VerID embedded login. Identifies the login by the session cookie (not by
+   * state, which never reaches the browser) and finishes it once the webhook stored a result.
+   */
+  async handleVerIdEmbeddedStatus(): Promise<ApiGatewayV2Response> {
+    const session = new Session(this.config.cookies, this.config.dynamoDBClient);
+    await session.init();
+    if (session.sessionId === false || session.getValue('provider') !== 'verid-embedded'
+      || !this.config.verIdEmbeddedAuthenticator) {
+      logger.warn('VerID embedded status without a matching session');
+      return Response.json({ status: 'failed' });
+    }
+    const result = await this.config.verIdEmbeddedAuthenticator.claim(session.getValue('state'));
+    if (result === 'pending') {
+      return Response.json({ status: 'pending' });
+    }
+    if (result.status === 'failed') {
+      logger.warn('VerID embedded login failed', { reason: result.reason });
+      return Response.json({ status: 'failed' });
+    }
+    try {
+      const user = new Person(new Bsn(result.bsn), { haalCentraal: this.config.haalCentraalApi });
+      await this.logIn(session, user);
+    } catch (error: any) {
+      logger.error('Creating the logged-in session failed', { provider: 'verid-embedded', error });
+      return Response.json({ status: 'failed' }, 500);
+    }
+    logger.info('auth succesful', { method: 'verid-embedded' });
+    return Response.json({ status: 'completed', redirect: '/' }, 200, [session.getCookie({ sameSite: 'lax' })]);
+  }
+
+  /**
+   * Turn the (not logged in) session into a logged-in session for this user
+   */
+  private async logIn(session: Session, user: User): Promise<void> {
+    const username = await user.getUserName();
+    const sessionData: any = {
+      loggedin: { BOOL: true },
+      identifier: { S: user.identifier },
+      bsn: { S: user.type == 'person' ? user.identifier : '' }, // TODO: remove when consuming pages (persoonsgegevens, uitkeringen, zaken) have been updated to use identifier
+      user_type: { S: user.type },
+      username: { S: username },
+      xsrf_token: { S: this.config.OpenIdConnect.generateState() },
+    };
+
+    // Fetch contact information if feature flag is enabled
+    if (this.config.contactgegevensLive && this.config.openKlantApi) { // TODO brp and contactinfo call should happen in parallel
+      try {
+        const contactInfo = await this.config.openKlantApi.getContactInfo(user.identifier, user.type);
+        if (contactInfo.email) {
+          sessionData.email = { S: contactInfo.email };
+        }
+        if (contactInfo.phonenumber) {
+          sessionData.phonenumber = { S: contactInfo.phonenumber };
+        }
+      } catch (error) {
+        logger.warn('Fetching contact info from OpenKlant failed, continuing without', { error });
+      }
+    }
+
+    await session.createSession(sessionData);
   }
 
   /**
