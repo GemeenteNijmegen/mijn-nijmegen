@@ -179,6 +179,10 @@
       "type": "build"
     },
     {
+      "name": "@ver-id/embedded-browser-client",
+      "type": "build"
+    },
+    {
       "name": "aws-cdk",
       "version": "^2",
       "type": "build"
@@ -300,6 +304,10 @@
     },
     {
       "name": "@gemeentenijmegen/utils",
+      "type": "runtime"
+    },
+    {
+      "name": "@ver-id/embedded-node-client",
       "type": "runtime"
     },
     {

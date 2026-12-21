@@ -28,6 +28,7 @@ const project = new GemeenteNijmegenCdkApp({
     '@gemeentenijmegen/session',
     '@gemeentenijmegen/utils',
     // Overig
+    '@ver-id/embedded-node-client',
     '@ver-id/node-client',
     'axios',
     'chokidar',
@@ -57,6 +58,7 @@ const project = new GemeenteNijmegenCdkApp({
     'axios-mock-adapter',
     'copyfiles',
     'esbuild',
+    '@ver-id/embedded-browser-client',
     'jest-aws-client-mock',
     // Design system Gemeente Nijmegen
     '@gemeentenijmegen/components-css',

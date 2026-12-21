@@ -28,6 +28,18 @@ export function hasTestNin(scope: string): boolean {
 type VerIdPayload = OpenIdJwtPayload & { testNin?: OpenIdJwtPayload['nin'] };
 
 /**
+ * Read the BSN from a verified VerID token payload (shared by the redirect and embedded login).
+ * Throws when the token has no usable BSN in the given claim.
+ */
+export function bsnFromVerIdPayload(payload: OpenIdJwtPayload, ninClaim: 'nin' | 'testNin'): Bsn {
+  const nin = (payload as VerIdPayload)[ninClaim];
+  if (nin?.identifier_type !== 'NL_BSN' || !nin.identifier) {
+    throw Error(`No BSN (${ninClaim} of type NL_BSN) in VerID token`);
+  }
+  return new Bsn(nin.identifier);
+}
+
+/**
  * Thin wrapper around the VerID OAuth (code + PKCE) client for the login and
  * callback steps of Mijn Nijmegen. Persons (BSN) only.
  */
@@ -71,11 +83,6 @@ export class VerIdAuthenticator {
       throw Error(`Unexpected VerID token format: ${result.format}`);
     }
 
-    const payload: VerIdPayload = result.payload;
-    const nin = payload[this.ninClaim];
-    if (nin?.identifier_type !== 'NL_BSN' || !nin.identifier) {
-      throw Error(`No BSN (${this.ninClaim} of type NL_BSN) in VerID token`);
-    }
-    return new Bsn(nin.identifier);
+    return bsnFromVerIdPayload(result.payload, this.ninClaim);
   }
 }
