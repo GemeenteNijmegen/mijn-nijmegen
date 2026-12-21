@@ -99,19 +99,28 @@ export class ApiStack extends Stack implements Configurable {
   }
 
   /**
+   * Environment both VerID flows (redirect and embedded) need
+   */
+  private verIdSharedEnvironment() {
+    return {
+      VERID_ISSUER_URI: StringParameter.valueForStringParameter(this, Statics._VerIdIssuerUri),
+      VERID_SCOPE: StringParameter.valueForStringParameter(this, Statics._VerIdScope),
+      // Demo wallets let anyone pick a BSN: the testNin scope must never work on production
+      VERID_ALLOW_TEST_NIN: this.configuration.branch !== 'production' ? 'true' : 'false',
+      VERID_CACHE_TABLE: this.verIdCacheTable.tableName,
+    };
+  }
+
+  /**
    * Environment for lambdas that start or finish a VerID login (login and auth)
    */
   private verIdEnvironment() {
     return {
+      ...this.verIdSharedEnvironment(),
       USE_YIVI_VERID: this.configuration.useYiviVerId ? 'true' : 'false', // Feature flag for VerID login
-      VERID_ISSUER_URI: StringParameter.valueForStringParameter(this, Statics._VerIdIssuerUri),
       VERID_CLIENT_ID: StringParameter.valueForStringParameter(this, Statics._VerIdClientId),
       VERID_REDIRECT_URL: StringParameter.valueForStringParameter(this, Statics._VerIdRedirectUrl),
-      VERID_SCOPE: StringParameter.valueForStringParameter(this, Statics._VerIdScope),
-      // Demo wallets let anyone pick a BSN: the testNin scope must never work on production
-      VERID_ALLOW_TEST_NIN: this.configuration.branch !== 'production' ? 'true' : 'false',
       VERID_CLIENT_SECRET_ARN: this.verIdClientSecret.secretArn,
-      VERID_CACHE_TABLE: this.verIdCacheTable.tableName,
     };
   }
 
@@ -125,12 +134,8 @@ export class ApiStack extends Stack implements Configurable {
    */
   private verIdEmbeddedEnvironment() {
     return {
+      ...this.verIdSharedEnvironment(),
       USE_VERID_EMBEDDED: this.configuration.useVerIdEmbedded ? 'true' : 'false', // Feature flag for VerID embedded login
-      VERID_ISSUER_URI: StringParameter.valueForStringParameter(this, Statics._VerIdIssuerUri),
-      VERID_SCOPE: StringParameter.valueForStringParameter(this, Statics._VerIdScope),
-      // Demo wallets let anyone pick a BSN: the testNin scope must never work on production
-      VERID_ALLOW_TEST_NIN: this.configuration.branch !== 'production' ? 'true' : 'false',
-      VERID_CACHE_TABLE: this.verIdCacheTable.tableName,
       VERID_EMBEDDED_CLIENT_ID: StringParameter.valueForStringParameter(this, Statics._VerIdEmbeddedClientId),
       VERID_EMBEDDED_CLIENT_SECRET_ARN: this.verIdEmbeddedClientSecret.secretArn,
       VERID_EMBEDDED_WEBHOOK_SECRET_ARN: this.verIdEmbeddedWebhookSecret.secretArn,

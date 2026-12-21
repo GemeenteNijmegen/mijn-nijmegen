@@ -115,7 +115,10 @@ sequenceDiagram
 | Status | Tweede claim voor dezelfde state (tweede tab, replay) | `failed` (`already_used`), geen sessie |
 | Status | Resultaat `failed` | `{ status: 'failed' }`, foutmelding, knop weer actief |
 | Status | Opslaan van de ingelogde sessie faalt | 500 `failed` |
+| Browser | Netwerkfout tijdens het pollen | Telt als een poging, de browser pollt door (max 30) |
 | Browser | Gebruiker annuleert de kaart | Kaart verdwijnt, opnieuw klikken werkt |
+| Browser | Gebruiker sluit de drawer op een telefoon (geen annulering) | Opnieuw klikken opent dezelfde kaart weer (`open()`), zonder nieuwe sessie |
+| Browser | Fout in de kaart (anders dan `loader_unavailable`) | Kaart toont de fout en blijft staan; opnieuw klikken vervangt hem door een kaart met een nieuwe sessie |
 
 ## Inrichting
 

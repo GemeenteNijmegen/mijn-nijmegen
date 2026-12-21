@@ -24,6 +24,14 @@ export function hasTestNin(scope: string): boolean {
   return scope.split(/\s+/).includes('testNin');
 }
 
+/**
+ * True when the configured scope asks for demo wallets where they are not allowed (production).
+ * Demo wallets let anyone pick a BSN, so both VerID flows must refuse to start then.
+ */
+export function testNinBlocked(): boolean {
+  return hasTestNin(process.env.VERID_SCOPE ?? '') && process.env.VERID_ALLOW_TEST_NIN !== 'true';
+}
+
 /** The SDK payload type does not know the testNin claim (same shape as nin) */
 type VerIdPayload = OpenIdJwtPayload & { testNin?: OpenIdJwtPayload['nin'] };
 

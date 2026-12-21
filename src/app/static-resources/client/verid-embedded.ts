@@ -43,7 +43,7 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
     errorEl.textContent = ERROR_TEXT;
   };
 
-  /** Poll the status endpoint. Anything unexpected counts as failed. */
+  /** Poll the status endpoint. An unexpected answer counts as failed, a network error is retried. */
   async function poll(): Promise<string | undefined> {
     for (let i = 0; i < POLL_ATTEMPTS; i++) {
       if (i > 0) {
@@ -56,11 +56,39 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
         if (body.status === 'completed' && typeof body.redirect === 'string') { return body.redirect; }
         if (body.status !== 'pending') { return undefined; }
       } catch {
-        return undefined;
+        // No connection for a moment (e.g. switching back from the wallet app): try again
+        continue;
       }
     }
     return undefined;
   }
+
+  const setupComponent = (component: ReturnType<typeof deps.mount>) => {
+    component.onComplete(async () => {
+      setBusy(true);
+      const redirect = await poll();
+      if (redirect) {
+        deps.navigate(redirect);
+      } else {
+        component.destroy();
+        current = undefined;
+        showError();
+        setBusy(false);
+      }
+    });
+    component.onError((e) => {
+      failed = true;
+      if (e.error === 'loader_unavailable') {
+        deps.navigate(link.href);
+      }
+      // Other errors are shown by the Ver.iD card itself. Its "Try again" can still complete this flow, so keep listening
+    });
+    component.onCancel(() => {
+      component.destroy();
+      current = undefined;
+      container.hidden = true;
+    });
+  };
 
   link.addEventListener('click', async (event) => {
     // Leave modified and non-primary clicks (new tab, etc.) to the browser
@@ -124,33 +152,6 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
       deps.navigate(link.href);
     }
   });
-
-  function setupComponent(component: ReturnType<typeof deps.mount>) {
-    component.onComplete(async () => {
-      setBusy(true);
-      const redirect = await poll();
-      if (redirect) {
-        deps.navigate(redirect);
-      } else {
-        component.destroy();
-        current = undefined;
-        showError();
-        setBusy(false);
-      }
-    });
-    component.onError((e) => {
-      failed = true;
-      if (e.error === 'loader_unavailable') {
-        deps.navigate(link.href);
-      }
-      // Other errors are shown by the Ver.iD card itself. Its "Try again" can still complete this flow, so keep listening
-    });
-    component.onCancel(() => {
-      component.destroy();
-      current = undefined;
-      container.hidden = true;
-    });
-  }
 }
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {

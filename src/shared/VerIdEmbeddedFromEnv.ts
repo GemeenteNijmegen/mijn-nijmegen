@@ -2,7 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { AWS } from '@gemeentenijmegen/utils';
 import { logger } from './Logger';
-import { hasTestNin } from './VerIdAuthenticator';
+import { testNinBlocked } from './VerIdAuthenticator';
 import { VerIdEmbeddedAuthenticator } from './VerIdEmbeddedAuthenticator';
 import { VerIdEmbeddedResultStore } from './VerIdEmbeddedResultStore';
 
@@ -19,7 +19,7 @@ export async function verIdEmbeddedAuthenticatorFromEnv(): Promise<VerIdEmbedded
   if (process.env.USE_VERID_EMBEDDED !== 'true') {
     return undefined;
   }
-  if (hasTestNin(process.env.VERID_SCOPE ?? '') && process.env.VERID_ALLOW_TEST_NIN !== 'true') {
+  if (testNinBlocked()) {
     logger.error('VerID scope testNin (demo wallets) is not allowed in this environment, VerID embedded login is not available');
     return undefined;
   }

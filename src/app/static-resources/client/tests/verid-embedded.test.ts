@@ -85,6 +85,25 @@ describe('setupVerIdEmbedded', () => {
     expect(t.navigate).toHaveBeenCalledWith('/');
   });
 
+  test('polling continues after a network error, up to the maximum number of attempts', async () => {
+    const f = jest.fn()
+      .mockResolvedValueOnce(json({ sessionContext: 'ctx' }))
+      .mockRejectedValueOnce(new TypeError('network'))
+      .mockResolvedValueOnce(json({ status: 'completed', redirect: '/' }));
+    const t = setup(f);
+    await t.click();
+    await t.fire('onComplete');
+    expect(t.sleep).toHaveBeenCalledTimes(1);
+    expect(t.navigate).toHaveBeenCalledWith('/');
+
+    const offline = jest.fn().mockResolvedValueOnce(json({ sessionContext: 'ctx' })).mockRejectedValue(new TypeError('network'));
+    const t2 = setup(offline);
+    await t2.click();
+    await t2.fire('onComplete');
+    expect(offline).toHaveBeenCalledTimes(31);
+    expect(t2.err().textContent).toBe(ERROR_TEXT);
+  });
+
   test('failed status, a non-OK response and polling timeout show the error', async () => {
     for (const status of [json({ status: 'failed' }), json({}, 500), { ok: false, status: 500, json: async () => { throw new Error('x'); } } as any]) {
       const f = jest.fn().mockResolvedValueOnce(json({ sessionContext: 'ctx' })).mockResolvedValue(status);

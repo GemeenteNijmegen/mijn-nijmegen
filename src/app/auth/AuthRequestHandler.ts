@@ -113,7 +113,7 @@ export class AuthRequestHandler {
 
   /**
    * Poll endpoint of the VerID embedded login. Identifies the login by the session cookie (not by
-   * state, which never reaches the browser) and finishes it once the webhook stored a result.
+   * state: the browser has it, so it proves nothing) and finishes it once the webhook stored a result.
    */
   async handleVerIdEmbeddedStatus(): Promise<ApiGatewayV2Response> {
     const session = new Session(this.config.cookies, this.config.dynamoDBClient);

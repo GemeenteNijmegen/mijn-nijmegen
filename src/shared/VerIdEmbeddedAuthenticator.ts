@@ -19,7 +19,7 @@ export type WebhookOutcome = { statusCode: 204 | 401 | 500 };
 
 /**
  * VerID embedded login: the browser mounts the `sessionContext`, VerID calls our webhook
- * with the result, and the browser polls for it by (secret) state.
+ * with the result, and the browser polls for it. The poll finds the state through the session cookie.
  */
 export class VerIdEmbeddedAuthenticator {
   private readonly client: VerIdEmbeddedAuthenticatorProps['client'];
@@ -35,7 +35,7 @@ export class VerIdEmbeddedAuthenticator {
     this.ninClaim = hasTestNin(this.scope) ? 'testNin' : 'nin';
   }
 
-  /** Start a session. The state stays in the backend, the browser only gets the sessionContext. */
+  /** Start a session. The sessionContext is for the browser and contains the state, so the state is not a secret. */
   async start(): Promise<{ sessionContext: unknown; state: string }> {
     logger.debug('Starting VerID embedded login');
     const { sessionContext, state } = await this.client.createSession({ scope: this.scope });
