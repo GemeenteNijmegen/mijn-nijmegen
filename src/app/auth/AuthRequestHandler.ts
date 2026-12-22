@@ -120,7 +120,7 @@ export class AuthRequestHandler {
     await session.init();
     if (session.sessionId === false || session.getValue('provider') !== 'verid-embedded'
       || !this.config.verIdEmbeddedAuthenticator) {
-      logger.warn('VerID embedded status without a matching session');
+      logger.warn('VerID embedded status without a matching session', { provider: 'verid-embedded' });
       return Response.json({ status: 'failed' });
     }
     const result = await this.config.verIdEmbeddedAuthenticator.claim(session.getValue('state'));
@@ -128,7 +128,7 @@ export class AuthRequestHandler {
       return Response.json({ status: 'pending' });
     }
     if (result.status === 'failed') {
-      logger.warn('VerID embedded login failed', { reason: result.reason });
+      logger.warn('VerID embedded login failed', { provider: 'verid-embedded', reason: result.reason });
       return Response.json({ status: 'failed' });
     }
     try {
@@ -138,7 +138,7 @@ export class AuthRequestHandler {
       logger.error('Creating the logged-in session failed', { provider: 'verid-embedded', error });
       return Response.json({ status: 'failed' }, 500);
     }
-    logger.info('auth succesful', { method: 'verid-embedded' });
+    logger.info('auth succesful', { provider: 'verid-embedded' });
     return Response.json({ status: 'completed', redirect: '/' }, 200, [session.getCookie({ sameSite: 'lax' })]);
   }
 
@@ -182,7 +182,7 @@ export class AuthRequestHandler {
       throw Error('Login was started with VerID but VerID is not available');
     }
     const bsn = await this.config.verIdAuthenticator.finish(this.config.fullUrl, state);
-    logger.info('auth succesful', { method: 'verid' });
+    logger.info('auth succesful', { provider: 'verid' });
     return new Person(bsn, { haalCentraal: this.config.haalCentraalApi });
   }
 

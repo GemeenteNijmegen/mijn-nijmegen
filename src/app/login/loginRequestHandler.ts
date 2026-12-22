@@ -42,7 +42,7 @@ export class LoginRequestHandler {
   ): Promise<ApiGatewayV2Response> {
     if (params.route === 'veridSession' && this.verIdEmbeddedAuthenticator && !this.originAllowed(params.origin)) {
       // A POST that changes state (it sets a session cookie): only the portal itself may do this
-      logger.warn('Embedded VerID session requested from a disallowed origin');
+      logger.warn('Embedded VerID session requested from a disallowed origin', { provider: 'verid-embedded' });
       return Response.json({ error: 'forbidden' }, 403);
     }
 
@@ -109,7 +109,7 @@ export class LoginRequestHandler {
     try {
       started = await this.verIdEmbeddedAuthenticator.start();
     } catch (error) {
-      logger.error('Starting an embedded VerID session failed', { error });
+      logger.error('Starting an embedded VerID session failed', { provider: 'verid-embedded', error });
       return Response.json({ error: 'unavailable' }, 503);
     }
     await session.createSession({

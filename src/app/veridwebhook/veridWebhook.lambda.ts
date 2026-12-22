@@ -32,7 +32,7 @@ export async function handler(
     return { statusCode };
   } catch (err) {
     // 500 makes VerID retry the webhook
-    logger.error('Error occurred while handling VerID webhook', { error: err });
+    logger.error('Error occurred while handling VerID webhook', { provider: 'verid-embedded', error: err });
     return { statusCode: 500 };
   }
 }

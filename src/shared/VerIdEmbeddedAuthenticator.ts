@@ -14,6 +14,9 @@ export interface VerIdEmbeddedAuthenticatorProps {
   scope?: string;
 }
 
+/** On every log line, so embedded logins can be found in the login, webhook and auth lambdas */
+const provider = 'verid-embedded';
+
 /** What the webhook lambda answers: 204 done (no retry), 401 not from VerID, 500 retry */
 export type WebhookOutcome = { statusCode: 204 | 401 | 500 };
 
@@ -37,7 +40,7 @@ export class VerIdEmbeddedAuthenticator {
 
   /** Start a session. The sessionContext is for the browser and contains the state, so the state is not a secret. */
   async start(): Promise<{ sessionContext: unknown; state: string }> {
-    logger.debug('Starting VerID embedded login');
+    logger.debug('Starting VerID embedded login', { provider });
     const { sessionContext, state } = await this.client.createSession({ scope: this.scope });
     return { sessionContext, state };
   }
@@ -47,27 +50,30 @@ export class VerIdEmbeddedAuthenticator {
     try {
       const outcome = await this.client.finishSession({ rawBody, headers });
       if (outcome.kind !== 'completed') {
-        logger.info('Ignoring unknown VerID webhook event', { type: outcome.type });
+        logger.info('Ignoring unknown VerID webhook event', { provider, type: outcome.type });
         return { statusCode: 204 };
       }
-      await this.results.save(outcome.state, this.resultFrom(outcome.result));
+      const result = this.resultFrom(outcome.result);
+      await this.results.save(outcome.state, result);
+      logger.info('VerID webhook result stored', { provider, status: result.status });
       return { statusCode: 204 };
     } catch (error) {
       // Recognised by name so this file needs no runtime import of the SDK (lazy-import rule)
       const name = (error as Error)?.name;
       if (name === 'InvalidAssertionError' || name === 'AuthorizationResponseError') {
-        logger.warn('VerID webhook rejected', { name });
+        logger.warn('VerID webhook rejected', { provider, reason: name });
         return { statusCode: 401 };
       }
       if (name === 'SessionFinishError') {
         const state = (error as { state?: string }).state;
         if (state && await this.results.exists(state)) {
-          logger.info('VerID webhook redelivered, result already stored');
+          logger.info('VerID webhook redelivered, result already stored', { provider });
           return { statusCode: 204 };
         }
         // Only the cause's name: its message can contain the state
         // Store nothing: a transient failure must stay retryable (the SDK keeps the verifier cached)
-        logger.warn('VerID session could not be finished, asking VerID to retry', { cause: (error as { cause?: Error }).cause?.name });
+        // Error, so the alarm goes off when every login fails (e.g. a wrong client secret)
+        logger.error('VerID session could not be finished, asking VerID to retry', { provider, cause: (error as { cause?: Error }).cause?.name });
         return { statusCode: 500 };
       }
       throw error;
@@ -81,14 +87,14 @@ export class VerIdEmbeddedAuthenticator {
 
   private resultFrom(result: { format: string; payload: unknown }): VerIdEmbeddedResult {
     if (result.format !== 'openid') {
-      logger.warn('Unexpected VerID token format', { format: result.format });
+      logger.warn('Unexpected VerID token format', { provider, format: result.format });
       return { status: 'failed', reason: 'wrong_format' };
     }
     try {
       const bsn = bsnFromVerIdPayload(result.payload as OpenIdJwtPayload, this.ninClaim);
       return { status: 'completed', bsn: bsn.bsn };
     } catch (error) {
-      logger.warn('No usable BSN in VerID token', { message: (error as Error).message });
+      logger.warn('No usable BSN in VerID token', { provider, reason: (error as Error).message });
       return { status: 'failed', reason: 'no_bsn' };
     }
   }

@@ -105,6 +105,34 @@ describe('VerIdEmbeddedAuthenticator', () => {
     }
   });
 
+  describe('logging', () => {
+    const logged = (level: 'info' | 'warn' | 'error') => jest.spyOn(logger, level).mockImplementation(() => undefined);
+    afterEach(() => jest.restoreAllMocks());
+
+    test('a stored result is logged with its status, without bsn or state', async () => {
+      const info = logged('info');
+      const { authenticator } = setup(completed({ nin: { identifier: VALID_BSN, identifier_type: 'NL_BSN' } }));
+      await authenticator.handleWebhook('body', {});
+      expect(info.mock.calls).toEqual([['VerID webhook result stored', { provider: 'verid-embedded', status: 'completed' }]]);
+    });
+
+    test('an unusable BSN keeps the log text (no message field, it would overwrite it)', async () => {
+      const info = logged('info');
+      const warn = logged('warn');
+      const { authenticator } = setup(completed({}));
+      await authenticator.handleWebhook('body', {});
+      expect(warn).toHaveBeenCalledWith('No usable BSN in VerID token', { provider: 'verid-embedded', reason: expect.stringContaining('No BSN') });
+      expect(info).toHaveBeenCalledWith('VerID webhook result stored', { provider: 'verid-embedded', status: 'failed' });
+    });
+
+    test('a session that cannot be finished is an error, so the alarm counts it', async () => {
+      const error = logged('error');
+      const { authenticator } = setup(jest.fn().mockRejectedValue(namedError('SessionFinishError', { state: 's2', cause: namedError('TokenGrantError') })));
+      await authenticator.handleWebhook('body', {});
+      expect(error).toHaveBeenCalledWith(expect.any(String), { provider: 'verid-embedded', cause: 'TokenGrantError' });
+    });
+  });
+
   test('rethrows unexpected errors', async () => {
     const { authenticator } = setup(jest.fn().mockRejectedValue(new Error('boom')));
     await expect(authenticator.handleWebhook('body', {})).rejects.toThrow('boom');
