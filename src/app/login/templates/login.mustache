@@ -12,7 +12,7 @@
             {{/showGroupNames}}
             <div role="group" class="utrecht-button-group utrecht-button-group--column mijn-login-selector">
                 {{#authMethods}}
-                <a href="/login?method={{methodName}}" class="utrecht-button utrecht-button--primary-action mijn-login-button">
+                <a href="/login?method={{methodName}}"{{#embedded}} data-verid-embedded{{/embedded}} class="utrecht-button utrecht-button--primary-action mijn-login-button">
                     <img src="/static/images/{{methodName}}.svg" alt="" class="mijn-login-button__logo">
                     <span class="mijn-login-button__label">Inloggen met {{methodNiceName}}</span>
                     <span class="utrecht-icon mijn-login-button__chevron">
@@ -26,6 +26,12 @@
         </section>
         {{/authMethodGroups}}
     </div>
+
+    {{#embedded}}
+    <div id="verid-embed" hidden></div>
+    <p id="verid-embed-error" class="utrecht-paragraph" hidden role="alert"></p>
+    <script src="/static/js/verid-embedded.js" defer></script>
+    {{/embedded}}
 
     <p class="utrecht-paragraph">Door in te loggen geeft u uw BSN (BurgerServiceNummer) door. Dit is een uniek nummer waaraan uw persoonlijke gegevens zijn gekoppeld. Wij vragen uw BSN zodat u alleen uw gegevens ziet. Met een ID Wallet, zoals Yivi, ziet u welke gegevens van u gevraagd worden als u inlogt. <a href="https://www.nijmegen.nl/diensten/privacy/yivi-nieuwe-manier-van-inloggen/" class="utrecht-link utrecht-link--html-a">Lees meer over Yivi</a>.</p>
 </main>

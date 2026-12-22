@@ -24,8 +24,28 @@ export function hasTestNin(scope: string): boolean {
   return scope.split(/\s+/).includes('testNin');
 }
 
+/**
+ * True when the configured scope asks for demo wallets where they are not allowed (production).
+ * Demo wallets let anyone pick a BSN, so both VerID flows must refuse to start then.
+ */
+export function testNinBlocked(): boolean {
+  return hasTestNin(process.env.VERID_SCOPE ?? '') && process.env.VERID_ALLOW_TEST_NIN !== 'true';
+}
+
 /** The SDK payload type does not know the testNin claim (same shape as nin) */
 type VerIdPayload = OpenIdJwtPayload & { testNin?: OpenIdJwtPayload['nin'] };
+
+/**
+ * Read the BSN from a verified VerID token payload (shared by the redirect and embedded login).
+ * Throws when the token has no usable BSN in the given claim.
+ */
+export function bsnFromVerIdPayload(payload: OpenIdJwtPayload, ninClaim: 'nin' | 'testNin'): Bsn {
+  const nin = (payload as VerIdPayload)[ninClaim];
+  if (nin?.identifier_type !== 'NL_BSN' || !nin.identifier) {
+    throw Error(`No BSN (${ninClaim} of type NL_BSN) in VerID token`);
+  }
+  return new Bsn(nin.identifier);
+}
 
 /**
  * Thin wrapper around the VerID OAuth (code + PKCE) client for the login and
@@ -71,11 +91,6 @@ export class VerIdAuthenticator {
       throw Error(`Unexpected VerID token format: ${result.format}`);
     }
 
-    const payload: VerIdPayload = result.payload;
-    const nin = payload[this.ninClaim];
-    if (nin?.identifier_type !== 'NL_BSN' || !nin.identifier) {
-      throw Error(`No BSN (${this.ninClaim} of type NL_BSN) in VerID token`);
-    }
-    return new Bsn(nin.identifier);
+    return bsnFromVerIdPayload(result.payload, this.ninClaim);
   }
 }

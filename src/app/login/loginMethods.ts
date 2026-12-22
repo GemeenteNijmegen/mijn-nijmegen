@@ -1,5 +1,8 @@
+import { LoginMethodName } from '../../shared/LoginMethodName';
 import { OpenIDConnect } from '../../shared/OpenIDConnect';
+import { Provider } from '../../shared/Provider';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
+import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
 
 export interface LoginStart {
   /** Where to send the user to log in */
@@ -7,18 +10,20 @@ export interface LoginStart {
   /** Stored in the session and compared on the callback */
   state: string;
   /** The callback follows the provider that started the login, not its own configuration */
-  provider?: string;
+  provider?: Provider;
 }
 
 export interface LoginMethod {
   /** Used in /login?method=<name> and as the name of the logo */
-  name: string;
+  name: LoginMethodName;
   /** Shown on the button */
   label: string;
   /** Log in as yourself or on behalf of someone else */
   group: 'self' | 'onBehalf';
   /** Starts a login. Without it the button is shown, but logging in is not supported yet */
   start?: () => Promise<LoginStart>;
+  /** The login runs in an embedded VerID card on the login page (JS intercepts the click, the href stays as fallback) */
+  embedded?: boolean;
 }
 
 export interface LoginMethodsProps {
@@ -48,6 +53,12 @@ export interface LoginMethodsProps {
   verIdAuthenticator?: VerIdAuthenticator;
 
   /**
+   * When set (the VerID embedded flag is on), the ID Wallet button opens VerID in an embedded card.
+   * Sessions are started via POST /login/verid/session, the href keeps the redirect flow as fallback
+   */
+  verIdEmbeddedAuthenticator?: VerIdEmbeddedAuthenticator;
+
+  /**
    * OpenIDConnect client
    */
   oidc: OpenIDConnect;
@@ -58,29 +69,31 @@ export interface LoginMethodsProps {
  * To add a method: add it here and add its logo to the static images.
  */
 export function loginMethods(props: LoginMethodsProps): LoginMethod[] {
-  const { oidc, oidcScope, digidScope, eHerkenningScope, verIdAuthenticator } = props;
+  const { oidc, oidcScope, digidScope, eHerkenningScope, verIdAuthenticator, verIdEmbeddedAuthenticator } = props;
   const methods: LoginMethod[] = [];
 
   if (digidScope) {
     methods.push({
-      name: 'digid',
+      name: LoginMethodName.Digid,
       label: 'DigiD',
       group: 'self',
       start: () => startOidc(oidc, `${oidcScope} ${digidScope}`),
     });
   }
-  if (verIdAuthenticator) {
+  if (verIdAuthenticator || verIdEmbeddedAuthenticator) {
     methods.push({
-      name: 'IDWallet',
+      name: LoginMethodName.IDWallet,
       label: 'ID Wallet',
       group: 'self',
       // VerID generates the state itself (the PKCE verifier is stored under it)
-      start: async () => ({ ...(await verIdAuthenticator.start()), provider: 'verid' }),
+      // Without the redirect authenticator /login?method=IDWallet has no start and goes back to /login
+      start: verIdAuthenticator && (async () => ({ ...(await verIdAuthenticator.start()), provider: Provider.VerId })),
+      embedded: verIdEmbeddedAuthenticator !== undefined,
     });
   }
   if (eHerkenningScope) {
     methods.push({
-      name: 'eherkenning',
+      name: LoginMethodName.EHerkenning,
       label: 'eHerkenning',
       group: 'self',
       start: () => startOidc(oidc, `${oidcScope} ${eHerkenningScope}`),
@@ -89,12 +102,12 @@ export function loginMethods(props: LoginMethodsProps): LoginMethod[] {
   if (props.useGemachtigd) {
     methods.push(
       {
-        name: 'walletGemachtigd',
+        name: LoginMethodName.WalletGemachtigd,
         label: 'ID Wallet',
         group: 'onBehalf',
         start: async () => ({ url: '/gemachtigd/login?method=IDWallet', state: oidc.generateState() }),
       },
-      { name: 'digidMachtigen', label: 'DigiD machtigen', group: 'onBehalf' },
+      { name: LoginMethodName.DigidMachtigen, label: 'DigiD machtigen', group: 'onBehalf' },
     );
   }
   return methods;

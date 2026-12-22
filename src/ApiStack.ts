@@ -1,7 +1,9 @@
-import { aws_secretsmanager, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
+import { aws_secretsmanager, CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { Alarm, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { AttributeType, BillingMode, Table, TableEncryption } from 'aws-cdk-lib/aws-dynamodb';
+import { FilterPattern, MetricFilter } from 'aws-cdk-lib/aws-logs';
 import { ISecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { IStringParameter, StringParameter } from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
@@ -14,6 +16,7 @@ import { PersoonsgegevensFunction } from './app/persoonsgegevens/persoonsgegeven
 import { ProductenFunction } from './app/producten/producten-function';
 import { TakenFunction } from './app/taken/taken-function';
 import { UitkeringFunction } from './app/uitkeringen/uitkering-function';
+import { VeridWebhookFunction } from './app/veridwebhook/veridWebhook-function';
 import { ZakenFunction } from './app/zaken/zaken-function';
 import { Configurable, Configuration } from './Configuration';
 import { SessionsTable } from './SessionsTable';
@@ -51,6 +54,8 @@ export class ApiStack extends Stack implements Configurable {
   private sessionsTable: Table;
   private verIdCacheTable: Table;
   private verIdClientSecret: ISecret;
+  private verIdEmbeddedClientSecret: ISecret;
+  private verIdEmbeddedWebhookSecret: ISecret;
   private zakenApiKey?: ISecret;
   private baseUrl: string;
   configuration: Configuration;
@@ -84,6 +89,8 @@ export class ApiStack extends Stack implements Configurable {
       encryptionKey: this.sessionsTable.encryptionKey,
     });
     this.verIdClientSecret = aws_secretsmanager.Secret.fromSecretNameV2(this, 'verid-client-secret', Statics._VerIdClientSecret);
+    this.verIdEmbeddedClientSecret = aws_secretsmanager.Secret.fromSecretNameV2(this, 'verid-embedded-client-secret', Statics._VerIdEmbeddedClientSecret);
+    this.verIdEmbeddedWebhookSecret = aws_secretsmanager.Secret.fromSecretNameV2(this, 'verid-embedded-webhook-secret', Statics._VerIdEmbeddedWebhookSecret);
 
     this.setFunctions(props.configuration);
 
@@ -94,24 +101,54 @@ export class ApiStack extends Stack implements Configurable {
   }
 
   /**
+   * Environment both VerID flows (redirect and embedded) need
+   */
+  private verIdSharedEnvironment() {
+    return {
+      VERID_ISSUER_URI: StringParameter.valueForStringParameter(this, Statics._VerIdIssuerUri),
+      VERID_SCOPE: StringParameter.valueForStringParameter(this, Statics._VerIdScope),
+      // Demo wallets let anyone pick a BSN: the testNin scope must never work on production
+      VERID_ALLOW_TEST_NIN: this.configuration.branch !== 'production' ? 'true' : 'false',
+      VERID_CACHE_TABLE: this.verIdCacheTable.tableName,
+    };
+  }
+
+  /**
    * Environment for lambdas that start or finish a VerID login (login and auth)
    */
   private verIdEnvironment() {
     return {
+      ...this.verIdSharedEnvironment(),
       USE_YIVI_VERID: this.configuration.useYiviVerId ? 'true' : 'false', // Feature flag for VerID login
-      VERID_ISSUER_URI: StringParameter.valueForStringParameter(this, Statics._VerIdIssuerUri),
       VERID_CLIENT_ID: StringParameter.valueForStringParameter(this, Statics._VerIdClientId),
       VERID_REDIRECT_URL: StringParameter.valueForStringParameter(this, Statics._VerIdRedirectUrl),
-      VERID_SCOPE: StringParameter.valueForStringParameter(this, Statics._VerIdScope),
-      // Demo wallets let anyone pick a BSN: the testNin scope must never work on production
-      VERID_ALLOW_TEST_NIN: this.configuration.branch !== 'production' ? 'true' : 'false',
       VERID_CLIENT_SECRET_ARN: this.verIdClientSecret.secretArn,
-      VERID_CACHE_TABLE: this.verIdCacheTable.tableName,
     };
   }
 
   private grantVerIdAccess(lambda: ApiFunction['lambda']) {
     this.verIdClientSecret.grantRead(lambda);
+    this.verIdCacheTable.grantReadWriteData(lambda);
+  }
+
+  /**
+   * Environment for lambdas of the VerID embedded flow (login: start session, auth: status poll, webhook)
+   */
+  private verIdEmbeddedEnvironment() {
+    return {
+      ...this.verIdSharedEnvironment(),
+      USE_VERID_EMBEDDED: this.configuration.useVerIdEmbedded ? 'true' : 'false', // Feature flag for VerID embedded login
+      VERID_EMBEDDED_CLIENT_ID: StringParameter.valueForStringParameter(this, Statics._VerIdEmbeddedClientId),
+      VERID_EMBEDDED_CLIENT_SECRET_ARN: this.verIdEmbeddedClientSecret.secretArn,
+      VERID_EMBEDDED_WEBHOOK_SECRET_ARN: this.verIdEmbeddedWebhookSecret.secretArn,
+      // Public domain: the webhook reaches API Gateway through CloudFront
+      VERID_EMBEDDED_WEBHOOK_URL: `${this.baseUrl}${Statics.verIdWebhookPath}`,
+    };
+  }
+
+  private grantVerIdEmbeddedAccess(lambda: ApiFunction['lambda']) {
+    this.verIdEmbeddedClientSecret.grantRead(lambda);
+    this.verIdEmbeddedWebhookSecret.grantRead(lambda);
     this.verIdCacheTable.grantReadWriteData(lambda);
   }
 
@@ -250,6 +287,10 @@ export class ApiStack extends Stack implements Configurable {
       routeKey: apigatewayv2.HttpRouteKey.with('/zaken/{zaaksource}/{zaakid}/taak/{taakid}/download/{file+}', apigatewayv2.HttpMethod.GET),
     });
 
+    if (configuration.useVerIdEmbedded) {
+      this.addVerIdEmbeddedRoutes(loginFunction, authFunction);
+    }
+
     if (configuration.mijnProductenLive) {
       const productenFunction = this.productenFunction();
       this.api.addRoutes({
@@ -264,6 +305,79 @@ export class ApiStack extends Stack implements Configurable {
       });
       this.grantZakenApiAccess(productenFunction);
     }
+  }
+
+  /**
+   * VerID embedded: start a session (login), poll its status (auth) and receive the result from VerID (webhook)
+   */
+  private addVerIdEmbeddedRoutes(loginFunction: ApiFunction, authFunction: ApiFunction) {
+    this.api.addRoutes({
+      integration: new HttpLambdaIntegration('login-verid-session', loginFunction.lambda),
+      path: '/login/verid/session',
+      methods: [apigatewayv2.HttpMethod.POST],
+    });
+
+    this.api.addRoutes({
+      integration: new HttpLambdaIntegration('login-verid-status', authFunction.lambda),
+      path: '/login/verid/status',
+      methods: [apigatewayv2.HttpMethod.GET],
+    });
+
+    const webhookFunction = this.verIdWebhookFunction();
+    this.api.addRoutes({
+      integration: new HttpLambdaIntegration('verid-webhook', webhookFunction.lambda),
+      path: Statics.verIdWebhookPath,
+      methods: [apigatewayv2.HttpMethod.POST],
+    });
+
+    new CfnOutput(this, 'VerIdEmbeddedWebhookUrl', {
+      value: `${this.baseUrl}${Statics.verIdWebhookPath}`,
+      description: 'Webhook URL of the VerID embedded flow, to register in VerID Studio',
+    });
+  }
+
+  private verIdWebhookFunction() {
+    const webhookFunction = new ApiFunction(this, 'verid-webhook-function', {
+      description: 'VerID embedded webhook-lambda voor de Mijn Nijmegen-applicatie.',
+      codePath: 'app/veridwebhook',
+      // No sessions table: the webhook never touches a user session, the poll (auth lambda) logs the user in
+      applicationUrlBase: this.baseUrl,
+      apiFunction: VeridWebhookFunction,
+      timeout: Duration.seconds(10), // Cold start (secrets) plus the token exchange with VerID
+      environment: {
+        NODE_OPTIONS: this.configuration.nodeOptions ?? '',
+        ...this.verIdEmbeddedEnvironment(),
+      },
+    });
+    this.grantVerIdEmbeddedAccess(webhookFunction.lambda);
+    this.monitorVerIdWebhookSignature(webhookFunction);
+    return webhookFunction;
+  }
+
+  /**
+   * With a wrong webhook secret every embedded login fails, but the lambda only logs a warning: the endpoint
+   * is public, so a single bad signature is no error. Alarm when it keeps happening. Requests without a
+   * signature (scanners) are logged as InvalidAssertionError and do not count.
+   */
+  private monitorVerIdWebhookSignature(webhookFunction: ApiFunction) {
+    const metricFilter = new MetricFilter(this, 'verid-webhook-signature-filter', {
+      logGroup: webhookFunction.lambda.logGroup,
+      metricNamespace: `${Statics.projectName}/${webhookFunction.node.id}`,
+      metricName: 'InvalidSignatures',
+      filterPattern: FilterPattern.anyTerm('AuthorizationResponseError'),
+      metricValue: '1',
+    });
+    metricFilter.applyRemovalPolicy(RemovalPolicy.DESTROY);
+
+    const alarm = new Alarm(this, 'verid-webhook-signature-alarm', {
+      metric: metricFilter.metric({ statistic: 'sum', period: Duration.minutes(15) }),
+      evaluationPeriods: 1,
+      threshold: 5,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
+      alarmName: 'VerID webhook invalid signatures',
+      alarmDescription: 'VerID webhooks are rejected because of an invalid signature (5 or more in 15 minutes). Check that the webhook secret matches the one in VerID Studio.',
+    });
+    alarm.applyRemovalPolicy(RemovalPolicy.DESTROY);
   }
 
   private mtlsConfig() {
@@ -331,10 +445,21 @@ export class ApiStack extends Stack implements Configurable {
         NODE_OPTIONS: this.configuration.nodeOptions ?? '',
         USE_GEMACHTIGD: this.configuration.useGemachtigd ? 'true' : 'false',
         ...this.verIdEnvironment(),
+        ...(this.configuration.useVerIdEmbedded && {
+          ...this.verIdEmbeddedEnvironment(),
+          // Only the portal itself may start an embedded session (CSRF), same domains as CloudfrontStack
+          VERID_EMBEDDED_ALLOWED_ORIGINS: [
+            `https://${Statics.subDomain(this.configuration.branch)}.nijmegen.nl`,
+            `https://${Statics.cspSubDomain(this.configuration.branch)}.csp-nijmegen.nl`,
+          ].join(','),
+        }),
       },
     });
     oidcSecret.grantRead(loginFunction.lambda);
     this.grantVerIdAccess(loginFunction.lambda);
+    if (this.configuration.useVerIdEmbedded) {
+      this.grantVerIdEmbeddedAccess(loginFunction.lambda);
+    }
     return loginFunction;
   }
 
@@ -383,6 +508,7 @@ export class ApiStack extends Stack implements Configurable {
         DIGID_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmDIGIDScope),
         EHERKENNING_SCOPE: StringParameter.valueForStringParameter(this, Statics.ssmEherkenningScope),
         ...this.verIdEnvironment(),
+        ...(this.configuration.useVerIdEmbedded && this.verIdEmbeddedEnvironment()),
 
         // Haal Centraal
         HAAL_CENTRAAL_CERT_SSM: haalCentraalConfig.clientCert.parameterName,
@@ -407,6 +533,9 @@ export class ApiStack extends Stack implements Configurable {
     openKlantConfig.endpoint.grantRead(authFunction.lambda);
     oidcSecret.grantRead(authFunction.lambda);
     this.grantVerIdAccess(authFunction.lambda);
+    if (this.configuration.useVerIdEmbedded) {
+      this.grantVerIdEmbeddedAccess(authFunction.lambda);
+    }
 
     return authFunction;
   }

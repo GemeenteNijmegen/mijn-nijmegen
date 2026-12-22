@@ -9,12 +9,15 @@ import { LoginRequestHandler, RequestParams } from './loginRequestHandler';
 import { logger } from '../../shared/Logger';
 import { OpenIDConnect } from '../../shared/OpenIDConnect';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
+import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
+import { verIdEmbeddedAuthenticatorFromEnv } from '../../shared/VerIdEmbeddedFromEnv';
 import { verIdAuthenticatorFromEnv } from '../../shared/VerIdFromEnv';
 
 const dynamoDBClient = new DynamoDBClient({ region: process.env.AWS_REGION });
 
 let OIDC: OpenIDConnect | undefined = undefined;
 let verIdAuthenticator: VerIdAuthenticator | undefined = undefined;
+let verIdEmbeddedAuthenticator: VerIdEmbeddedAuthenticator | undefined = undefined;
 async function initialize() {
   // Setup ODIC client
   OIDC = new OpenIDConnect({
@@ -30,6 +33,7 @@ async function initialize() {
 
   // Undefined when VerID is disabled or not set up, never fails the other login methods
   verIdAuthenticator = await verIdAuthenticatorFromEnv();
+  verIdEmbeddedAuthenticator = await verIdEmbeddedAuthenticatorFromEnv();
 }
 
 const init = initialize();
@@ -38,6 +42,8 @@ function parseEvent(event: APIGatewayProxyEventV2): RequestParams {
   return {
     cookies: event?.cookies?.join(';'),
     method: event?.queryStringParameters?.method,
+    route: event?.routeKey === 'POST /login/verid/session' ? 'veridSession' : 'page',
+    origin: event?.headers?.origin,
   };
 }
 
@@ -54,6 +60,8 @@ export async function handler(
     eHerkenningScope: process.env.EHERKENNING_SCOPE ?? '',
     useGemachtigd: process.env.USE_GEMACHTIGD == 'true',
     verIdAuthenticator: verIdAuthenticator,
+    verIdEmbeddedAuthenticator: verIdEmbeddedAuthenticator,
+    verIdEmbeddedAllowedOrigins: (process.env.VERID_EMBEDDED_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
     oidc: OIDC!,
   });
 

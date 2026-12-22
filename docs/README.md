@@ -17,7 +17,7 @@ Vervolgens worden wijzigingen in de verbonden repository in de gekoppelde branch
 Om de workflows (build, selfmutate, upgrade) te kunnen draaien is een token nodig met de naam PROJEN_GITHUB_TOKEN. Zie https://docs.github.com/en/actions/security-guides/automatic-token-authentication#granting-additional-permissions voor meer details.
 
 ## Afhankelijkheden
-Authenticatie vindt plaats via OpenIDConnect, via [Signicat](https://signicat.com) (DigiD en eHerkenning) en [Ver.ID](https://ver.id/) (ID Wallet, zoals Yivi); zie [Inloggen met een ID Wallet via VerID](VerID-login-flow.md). De /login en /auth routes zijn hiervoor verantwoordelijk.
+Authenticatie vindt plaats via OpenIDConnect, via [Signicat](https://signicat.com) (DigiD en eHerkenning) en [Ver.ID](https://ver.id/) (ID Wallet, zoals Yivi); zie [Inloggen met een ID Wallet via VerID](VerID-login-flow.md). De /login en /auth routes zijn hiervoor verantwoordelijk. Op development kan de ID Wallet-login ook in een kaart op de loginpagina zelf (VerID embedded). Dan komen daar `/login/verid/session` (login-lambda), `/login/verid/status` (auth-lambda) en `/verid/webhook` (eigen lambda) bij. VerID roept de webhook van buitenaf aan, via CloudFront en de WAF; die lambda heeft geen toegang tot de sessietabel.
 
 Aan de bestaande API Gateway kunnen nieuwe routes gekoppeld worden in externe projecten. Een voorbeeld is [Mijn Uitkering](https://github.com/gemeenteNijmegen/mijn-uitkering). Dit project is verder afhankelijk van een bestaande DNS Zone in AWS.
 

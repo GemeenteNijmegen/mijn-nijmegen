@@ -37,6 +37,11 @@
       "type": "build"
     },
     {
+      "name": "@jest/globals",
+      "version": "^30",
+      "type": "build"
+    },
+    {
       "name": "@playwright/test",
       "type": "build"
     },
@@ -179,6 +184,10 @@
       "type": "build"
     },
     {
+      "name": "@ver-id/embedded-browser-client",
+      "type": "build"
+    },
+    {
       "name": "aws-cdk",
       "version": "^2",
       "type": "build"
@@ -219,6 +228,10 @@
     },
     {
       "name": "jest-aws-client-mock",
+      "type": "build"
+    },
+    {
+      "name": "jest-environment-jsdom",
       "type": "build"
     },
     {
@@ -300,6 +313,10 @@
     },
     {
       "name": "@gemeentenijmegen/utils",
+      "type": "runtime"
+    },
+    {
+      "name": "@ver-id/embedded-node-client",
       "type": "runtime"
     },
     {

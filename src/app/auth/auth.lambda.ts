@@ -10,6 +10,8 @@ import { logger } from '../../shared/Logger';
 import { OpenIDConnect } from '../../shared/OpenIDConnect';
 import { OpenKlantApi } from '../../shared/OpenKlantApi';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
+import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
+import { verIdEmbeddedAuthenticatorFromEnv } from '../../shared/VerIdEmbeddedFromEnv';
 import { verIdAuthenticatorFromEnv } from '../../shared/VerIdFromEnv';
 
 const dynamoDBClient = new DynamoDBClient({ region: process.env.AWS_REGION });
@@ -18,6 +20,7 @@ let OIDC: OpenIDConnect | undefined = undefined;
 let haalCentraalApi: HaalCentraalApi | undefined = undefined;
 let openKlantApi: OpenKlantApi | undefined = undefined;
 let verIdAuthenticator: VerIdAuthenticator | undefined = undefined;
+let verIdEmbeddedAuthenticator: VerIdEmbeddedAuthenticator | undefined = undefined;
 
 async function init() {
   const haalCentraalValues = environmentVariables([
@@ -70,6 +73,7 @@ async function init() {
 
   // Undefined when VerID is disabled or not set up, never fails the other login methods
   verIdAuthenticator = await verIdAuthenticatorFromEnv();
+  verIdEmbeddedAuthenticator = await verIdEmbeddedAuthenticatorFromEnv();
 }
 
 const initaliation = init();
@@ -104,8 +108,12 @@ export async function handler(event: APIGatewayProxyEventV2, context?: Context):
       haalCentraalApi: haalCentraalApi,
       openKlantApi: openKlantApi,
       verIdAuthenticator: verIdAuthenticator,
+      verIdEmbeddedAuthenticator: verIdEmbeddedAuthenticator,
       contactgegevensLive: process.env.CONTACTGEGEVENS_LIVE === 'True',
     });
+    if (event.routeKey === 'GET /login/verid/status') {
+      return await requestHandler.handleVerIdEmbeddedStatus();
+    }
     return await requestHandler.handleRequest();
   } catch (err) {
     logger.error('Error occurred while handling auth request', { error: err });

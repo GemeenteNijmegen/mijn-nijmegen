@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DynamoDBClient, GetItemCommand, GetItemCommandOutput, PutItemCommand } from '@aws-sdk/client-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
+import { LoginMethodName } from '../../../shared/LoginMethodName';
 import { LoginRequestHandler } from '../loginRequestHandler';
 
 const ddbMock = mockClient(DynamoDBClient);
@@ -151,6 +152,95 @@ describe('Test login page and urls', () => {
     });
   });
 
+  describe('ID Wallet via VerID embedded', () => {
+    const embedded: any = { start: jest.fn() };
+    const props = { digidScope: 'idp_scoping:digid', oidcScope: 'openid' };
+    const origin = 'https://mijn.test.nijmegen.nl';
+    const sessionParams = { cookies: '', route: 'veridSession' as const, origin };
+
+    const embeddedHandler = () => new LoginRequestHandler({
+      ...props, verIdEmbeddedAuthenticator: embedded, verIdEmbeddedAllowedOrigins: [origin], oidc: mockedOidcClient(),
+    });
+
+    beforeEach(() => {
+      embedded.start.mockReset();
+      embedded.start.mockResolvedValue({ sessionContext: { fake: 'context' }, state: 'embedded-state' });
+    });
+
+    test('the page has the embedded markup only when the embedded authenticator is set', async () => {
+      const on = new LoginRequestHandler({ ...props, verIdEmbeddedAuthenticator: embedded, oidc: mockedOidcClient() });
+      const page = await on.handleRequest(requestParams(''), dynamoDBClient);
+      expect(page.body).toMatch('data-verid-embedded');
+      expect(page.body).toMatch('id="verid-embed"');
+      expect(page.body).toMatch('/static/js/verid-embedded.js');
+      expect(page.body).toMatch('method=IDWallet');
+
+      const off = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      const offPage = await off.handleRequest(requestParams(''), dynamoDBClient);
+      expect(offPage.body).not.toMatch('data-verid-embedded');
+      expect(offPage.body).not.toMatch('id="verid-embed"');
+      expect(offPage.body).not.toMatch('/static/js/verid-embedded.js');
+    });
+
+    test('the veridSession route returns the session context and stores the state', async () => {
+      const handler = embeddedHandler();
+      const result = await handler.handleRequest(sessionParams, dynamoDBClient);
+      expect(result.statusCode).toBe(200);
+      expect(JSON.parse(result.body!)).toEqual({ sessionContext: { fake: 'context' } });
+      expect(result.body).not.toContain('embedded-state');
+      expect(result.cookies).toBeDefined();
+      const puts = ddbMock.commandCalls(PutItemCommand);
+      expect(puts).toHaveLength(1);
+      const stored = JSON.stringify(puts[0].args[0].input);
+      expect(stored).toContain('"state":{"S":"embedded-state"}');
+      expect(stored).toContain('"provider":{"S":"verid-embedded"}');
+      expect(stored).toContain('"method":{"S":"IDWallet"}');
+    });
+
+    test('the veridSession route returns 503 and no session when start fails', async () => {
+      embedded.start.mockRejectedValue(new Error('down'));
+      const handler = embeddedHandler();
+      const result = await handler.handleRequest(sessionParams, dynamoDBClient);
+      expect(result.statusCode).toBe(503);
+      expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+    });
+
+    test('the veridSession route is 403 for another or a missing origin, without starting a session', async () => {
+      const handler = embeddedHandler();
+      for (const other of ['https://evil.example.com', undefined]) {
+        const result = await handler.handleRequest({ ...sessionParams, origin: other }, dynamoDBClient);
+        expect(result.statusCode).toBe(403);
+        expect(JSON.parse(result.body!)).toEqual({ error: 'forbidden' });
+      }
+      expect(embedded.start).not.toHaveBeenCalled();
+      expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+    });
+
+    test('the veridSession route is 404 without an embedded authenticator', async () => {
+      const handler = new LoginRequestHandler({ ...props, oidc: mockedOidcClient() });
+      const result = await handler.handleRequest(sessionParams, dynamoDBClient);
+      expect(result.statusCode).toBe(404);
+      expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+    });
+
+    test('the veridSession route for a logged-in session returns a redirect to home', async () => {
+      ddbMock.on(GetItemCommand).resolves({ Item: { data: { M: { loggedin: { BOOL: true } } } } });
+      const handler = embeddedHandler();
+      const result = await handler.handleRequest({ cookies: 'session=12345', route: 'veridSession', origin }, dynamoDBClient);
+      expect(result.statusCode).toBe(200);
+      expect(JSON.parse(result.body!)).toEqual({ redirect: '/' });
+      expect(embedded.start).not.toHaveBeenCalled();
+    });
+
+    test('/login?method=IDWallet only uses the redirect flow', async () => {
+      const handler = new LoginRequestHandler({ ...props, verIdEmbeddedAuthenticator: embedded, oidc: mockedOidcClient() });
+      const result = await handler.handleRequest(requestParams('', 'IDWallet'), dynamoDBClient);
+      expect(result.statusCode).toBe(302);
+      expect(result.headers?.Location).toBe('/login');
+      expect(embedded.start).not.toHaveBeenCalled();
+    });
+  });
+
   test('eherkenning logs in with the eherkenning scope and not the digid scope', async () => {
     const handler = new LoginRequestHandler({
       digidScope: 'idp_scoping:digid',
@@ -248,6 +338,12 @@ describe('Test login page and urls', () => {
       fs.writeFile(path.join(__dirname, 'output', 'test.html'), result.body.replace(new RegExp('href="/static', 'g'), 'href="../../../static-resources/static'), () => { });
     }
   });
+});
+
+test('Every login name has a logo (the button shows static/images/<name>.svg)', () => {
+  for (const name of Object.values(LoginMethodName)) {
+    expect(fs.existsSync(path.join(__dirname, '../../static-resources/static/images', `${name}.svg`))).toBe(true);
+  }
 });
 
 test('No redirect if session cookie doesn\'t exist', async () => {

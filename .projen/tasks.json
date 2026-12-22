@@ -97,6 +97,9 @@
           "spawn": "bundle:app/uitkeringen/uitkering.lambda"
         },
         {
+          "spawn": "bundle:app/veridwebhook/veridWebhook.lambda"
+        },
+        {
           "spawn": "bundle:app/zaken/zaken.lambda"
         }
       ]
@@ -429,6 +432,47 @@
         }
       ]
     },
+    "bundle:app/veridwebhook/veridWebhook.lambda": {
+      "name": "bundle:app/veridwebhook/veridWebhook.lambda",
+      "description": "Create a JavaScript bundle from src/app/veridwebhook/veridWebhook.lambda.ts",
+      "steps": [
+        {
+          "execArgs": [
+            "esbuild",
+            "--bundle",
+            "src/app/veridwebhook/veridWebhook.lambda.ts",
+            "--target=node24",
+            "--platform=node",
+            "--outfile=assets/app/veridwebhook/veridWebhook.lambda/index.js",
+            "--packages=bundle",
+            "--tsconfig=test/tsconfig.json",
+            "--external:@aws-sdk/*",
+            "--loader:.mustache=text"
+          ]
+        }
+      ]
+    },
+    "bundle:app/veridwebhook/veridWebhook.lambda:watch": {
+      "name": "bundle:app/veridwebhook/veridWebhook.lambda:watch",
+      "description": "Continuously update the JavaScript bundle from src/app/veridwebhook/veridWebhook.lambda.ts",
+      "steps": [
+        {
+          "execArgs": [
+            "esbuild",
+            "--bundle",
+            "src/app/veridwebhook/veridWebhook.lambda.ts",
+            "--target=node24",
+            "--platform=node",
+            "--outfile=assets/app/veridwebhook/veridWebhook.lambda/index.js",
+            "--packages=bundle",
+            "--tsconfig=test/tsconfig.json",
+            "--external:@aws-sdk/*",
+            "--loader:.mustache=text",
+            "--watch"
+          ]
+        }
+      ]
+    },
     "bundle:app/zaken/zaken.lambda": {
       "name": "bundle:app/zaken/zaken.lambda",
       "description": "Create a JavaScript bundle from src/app/zaken/zaken.lambda.ts",
@@ -488,6 +532,15 @@
         }
       ]
     },
+    "bundle:verid-embedded": {
+      "name": "bundle:verid-embedded",
+      "description": "Bundle the Ver.iD embedded browser client",
+      "steps": [
+        {
+          "exec": "esbuild ./src/app/static-resources/client/verid-embedded.ts --bundle --format=iife --target=es2020 --platform=browser --minify --sourcemap --outfile=./src/app/static-resources/static/js/verid-embedded.js"
+        }
+      ]
+    },
     "cfn-lint": {
       "name": "cfn-lint",
       "description": "Lint synthesized CloudFormation templates",
@@ -544,6 +597,9 @@
       "steps": [
         {
           "spawn": "bundle:css-bundle"
+        },
+        {
+          "spawn": "bundle:verid-embedded"
         },
         {
           "spawn": "bundle:copy-web-components"
@@ -847,7 +903,7 @@
             "--peer",
             "--no-deprecated",
             "--dep=dev,prod,peer,optional",
-            "--filter=@aws-sdk/client-ssm,@aws-sdk/types,@gemeentenijmegen/components-css,@gemeentenijmegen/design-tokens,@gemeentenijmegen/font,@gemeentenijmegen/layout-css,@gemeentenijmegen/semantic-html,@gemeentenijmegen/web-components,@glen/jest-raw-loader,@playwright/test,@types/aws-lambda,@types/content-disposition,@types/mustache,@types/validator,@utrecht/page-body-css,@utrecht/pre-heading-css,@utrecht/rich-text-css,aws-sdk-client-mock,axios-mock-adapter,copyfiles,esbuild,eslint-import-resolver-typescript,eslint-plugin-import,jest-aws-client-mock,projen,ts-node,@aws-lambda-powertools/logger,@aws-sdk/client-dynamodb,@aws-sdk/client-secrets-manager,@aws-sdk/lib-dynamodb,@aws-solutions-constructs/aws-lambda-dynamodb,@gemeentenijmegen/apiclient,@gemeentenijmegen/apigateway-http,@gemeentenijmegen/aws-constructs,@gemeentenijmegen/cross-region-parameters,@gemeentenijmegen/projen-project-type,@gemeentenijmegen/session,@gemeentenijmegen/utils,@ver-id/node-client,axios,chokidar,content-disposition,cookie,dotenv,jsonwebtoken,mustache,object-mapper,openid-client,validator,xml2js,zod"
+            "--filter=@aws-sdk/client-ssm,@aws-sdk/types,@gemeentenijmegen/components-css,@gemeentenijmegen/design-tokens,@gemeentenijmegen/font,@gemeentenijmegen/layout-css,@gemeentenijmegen/semantic-html,@gemeentenijmegen/web-components,@glen/jest-raw-loader,@playwright/test,@types/aws-lambda,@types/content-disposition,@types/mustache,@types/validator,@utrecht/page-body-css,@utrecht/pre-heading-css,@utrecht/rich-text-css,@ver-id/embedded-browser-client,aws-sdk-client-mock,axios-mock-adapter,copyfiles,esbuild,eslint-import-resolver-typescript,eslint-plugin-import,jest-aws-client-mock,jest-environment-jsdom,projen,ts-node,@aws-lambda-powertools/logger,@aws-sdk/client-dynamodb,@aws-sdk/client-secrets-manager,@aws-sdk/lib-dynamodb,@aws-solutions-constructs/aws-lambda-dynamodb,@gemeentenijmegen/apiclient,@gemeentenijmegen/apigateway-http,@gemeentenijmegen/aws-constructs,@gemeentenijmegen/cross-region-parameters,@gemeentenijmegen/projen-project-type,@gemeentenijmegen/session,@gemeentenijmegen/utils,@ver-id/embedded-node-client,@ver-id/node-client,axios,chokidar,content-disposition,cookie,dotenv,jsonwebtoken,mustache,object-mapper,openid-client,validator,xml2js,zod"
           ]
         },
         {
@@ -866,6 +922,7 @@
             "@gemeentenijmegen/semantic-html",
             "@gemeentenijmegen/web-components",
             "@glen/jest-raw-loader",
+            "@jest/globals",
             "@playwright/test",
             "@stylistic/eslint-plugin",
             "@types/aws-lambda",
@@ -896,6 +953,7 @@
             "@utrecht/pre-heading-css",
             "@utrecht/rich-text-css",
             "@utrecht/textbox-css",
+            "@ver-id/embedded-browser-client",
             "aws-cdk",
             "aws-sdk-client-mock",
             "axios-mock-adapter",
@@ -906,6 +964,7 @@
             "eslint-plugin-import",
             "eslint",
             "jest-aws-client-mock",
+            "jest-environment-jsdom",
             "jest-junit",
             "jest",
             "projen",
@@ -924,6 +983,7 @@
             "@gemeentenijmegen/projen-project-type",
             "@gemeentenijmegen/session",
             "@gemeentenijmegen/utils",
+            "@ver-id/embedded-node-client",
             "@ver-id/node-client",
             "aws-cdk-lib",
             "axios",

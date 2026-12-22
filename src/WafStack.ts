@@ -5,6 +5,12 @@ import { Statics } from './statics';
 
 export interface WafStackProps extends StackProps {
   branch: string;
+  /**
+   * Path of the VerID embedded webhook. When set, Bot Control does not evaluate
+   * POST requests to it (VerID's server is not a browser).
+   * @default - Bot Control evaluates every request
+   */
+  verIdWebhookPath?: string;
 }
 
 /** Setup the Web Application Firewall (https://aws.amazon.com/waf/)
@@ -49,6 +55,8 @@ export class WafStack extends Stack {
                   name: 'SignalNonBrowserUserAgent',
                 },
               ],
+              // Without the Bot Control label, BlockMostNonBrowserUserAgents does not match the webhook either
+              ...(props.verIdWebhookPath ? { scopeDownStatement: this.notVerIdWebhook(props.verIdWebhookPath) } : {}),
             },
           },
         },
@@ -179,6 +187,32 @@ export class WafStack extends Stack {
     });
 
     this.setupWafLogging(acl);
+  }
+
+  /**
+   * Matches every request except POST to the VerID webhook path
+   */
+  private notVerIdWebhook(path: string): aws_wafv2.CfnWebACL.StatementProperty {
+    const exactly = (fieldToMatch: aws_wafv2.CfnWebACL.FieldToMatchProperty, searchString: string) => ({
+      byteMatchStatement: {
+        fieldToMatch,
+        positionalConstraint: 'EXACTLY',
+        searchString,
+        textTransformations: [{ priority: 0, type: 'NONE' }],
+      },
+    });
+    return {
+      notStatement: {
+        statement: {
+          andStatement: {
+            statements: [
+              exactly({ uriPath: {} }, path),
+              exactly({ method: {} }, 'POST'),
+            ],
+          },
+        },
+      },
+    };
   }
 
   private setupWafLogging(acl: aws_wafv2.CfnWebACL) {
