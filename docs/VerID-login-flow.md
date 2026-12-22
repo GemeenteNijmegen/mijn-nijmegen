@@ -60,7 +60,7 @@ sequenceDiagram
 
 Als `USE_VERID_EMBEDDED=true` (flag `useVerIdEmbedded`, alleen op development aan) draait de ID Wallet-login in een Ver.iD-kaart op de loginpagina zelf, zonder redirect. Dit is een aparte flow in Ver.iD Studio, met eigen client id, client secret en webhook secret. De issuer-URI en de scope komen uit dezelfde `/cdk/mijn-nijmegen/verid/*`-parameters als de redirect-flow. Beide flags kunnen tegelijk aan staan.
 
-De sessie wordt gestart bij de klik, niet bij het renderen van `/login`. De `state` wordt in de sessie bewaard. De browser krijgt de `sessionContext`; de SDK codeert de state daarin (ondoorzichtig) en de browserclient zet hem op het host-element, dus de state is niet geheim. Dat levert niets op: de poll werkt op de sessiecookie en de webhook is HMAC-getekend. `POST /login/verid/session` accepteert alleen een `Origin` uit `VERID_EMBEDDED_ALLOWED_ORIGINS` (de portaaldomeinen), anders 403. De uitkomst komt niet via de browser maar via een webhook van Ver.iD naar `https://<subdomein>.nijmegen.nl/verid/webhook` (via CloudFront en WAF). De webhook-lambda controleert de HMAC-handtekening, haalt de BSN uit het token en bewaart het resultaat in de VERID_CACHE_TABLE. De browser pollt `/login/verid/status` met de sessiecookie en wordt pas ingelogd als het resultaat er is. Het resultaat is eenmalig te claimen (`consumed`) en verloopt na 600 s.
+De sessie wordt gestart bij de klik, niet bij het renderen van `/login`. De `state` wordt in de sessie bewaard. De browser krijgt de `sessionContext`; de SDK codeert de state daarin (ondoorzichtig) en de browserclient zet hem op het host-element, dus de state is niet geheim. Dat levert niets op: de poll werkt op de sessiecookie en de webhook is HMAC-getekend. `POST /login/verid/session` accepteert alleen een `Origin` uit `VERID_EMBEDDED_ALLOWED_ORIGINS` (de portaaldomeinen), anders 403. De uitkomst komt niet via de browser maar via een webhook van Ver.iD naar `https://<subdomein>.nijmegen.nl/verid/webhook` (via CloudFront en WAF). De webhook-lambda controleert de HMAC-handtekening, haalt de BSN uit het token en bewaart het resultaat in de VERID_CACHE_TABLE. De browser pollt `/login/verid/status` met de sessiecookie en wordt pas ingelogd als het resultaat er is. Na de eerste claim (`claimedAt`) kan dezelfde browsersessie het resultaat nog 60 s opnieuw claimen, voor als het antwoord op de poll verloren gaat. De BSN blijft daarom in het record staan tot het verloopt (600 s na de webhook).
 
 Cold start login/auth/webhook lambda: `verIdEmbeddedAuthenticatorFromEnv()` geeft `undefined` terug. Met de flag uit gebeurt dat stil; een error wordt alleen gelogd als `testNin` niet is toegestaan of de setup mislukt. De andere loginmethodes blijven dan gewoon werken. `@ver-id/embedded-node-client` wordt pas na de flagcheck geladen.
 
@@ -92,7 +92,7 @@ sequenceDiagram
   loop Max 30 x 1 s
     U->>A: Poll met sessiecookie
     A->>S: Haal state op
-    A->>R: Claim resultaat (eenmalig, BSN gaat uit het record)
+    A->>R: Claim resultaat (tot 60 s na de eerste claim)
     A-->>U: pending zolang er geen resultaat is
   end
   A->>S: Ingelogde sessie
@@ -111,7 +111,7 @@ sequenceDiagram
 | /login/verid/session | Ver.iD `createSession` faalt | 503, fouttekst bij de knop |
 | /login/verid/session | POST van een andere origin (of zonder `Origin`) | 403 `{ error: 'forbidden' }`, geen sessie |
 | /login/verid/session | Al ingelogd | `{ redirect: '/' }` |
-| Webhook | Ongeldige handtekening (`InvalidAssertionError`, `AuthorizationResponseError`) | 401, niets bewaard |
+| Webhook | Ongeldige handtekening (`InvalidAssertionError`, `AuthorizationResponseError`) | 401, niets bewaard. Bij 5 of meer ongeldige handtekeningen in 15 minuten gaat een alarm af (waarschijnlijk een verkeerd webhook secret) |
 | Webhook | Onbekend eventtype | 204, genegeerd |
 | Webhook | Komt vóór `onComplete` in de browser | Resultaat staat klaar, eerste poll geeft direct `completed` |
 | Webhook | Komt na `onComplete` | Poll geeft `pending` tot het resultaat er is (30 x 1 s) |
@@ -121,9 +121,11 @@ sequenceDiagram
 | Webhook | Token zonder bruikbare BSN (verkeerde claim, `testNin` op prod, geen `NL_BSN`) of niet-openid-formaat | Opgeslagen als `failed`, 204 (geen retry), poll geeft `failed` |
 | Webhook | WAF blokkeert de webhook | Resultaat komt nooit: poll blijft `pending`, na 30 pogingen toont de browser de foutmelding |
 | Status | Geen cookie, sessie niet van `verid-embedded` of authenticator ontbreekt | `{ status: 'failed' }` |
-| Status | Tweede claim voor dezelfde state (tweede tab, replay) | `failed` (`already_used`), geen sessie |
+| Status | Nieuwe claim binnen 60 s met dezelfde sessiecookie (antwoord op de poll verloren, tweede tab) | Opnieuw `completed`, ingelogde sessie |
+| Status | Nieuwe claim na die 60 s (replay) | `failed` (`already_used`), geen sessie |
+| Status | Sessie is al ingelogd (cookie kwam aan, antwoord niet) | `completed` + redirect `/`, zonder claim |
 | Status | Resultaat `failed` | `{ status: 'failed' }`, foutmelding, knop weer actief |
-| Status | Opslaan van de ingelogde sessie faalt | 500 `failed` |
+| Status | Claimen of opslaan van de ingelogde sessie faalt | 500, de browser probeert het opnieuw; na 3 serverfouten de foutmelding |
 | Browser | Netwerkfout tijdens het pollen | Telt als een poging, de browser pollt door (max 30) |
 | Browser | Gebruiker annuleert de kaart | Kaart verdwijnt, opnieuw klikken werkt |
 | Browser | Gebruiker sluit de drawer op een telefoon (geen annulering) | Opnieuw klikken opent dezelfde kaart weer (`open()`), zonder nieuwe sessie |
@@ -155,7 +157,7 @@ Infrastructuur, alleen met de flag aan:
 
 - `src/shared/VerIdEmbeddedFromEnv.ts`: bouwt client, cache en resultaatopslag uit de environment (lazy import van de SDK)
 - `src/shared/VerIdEmbeddedAuthenticator.ts`: `start()`, `handleWebhook()` en `claim()`, BSN uit het token
-- `src/shared/VerIdEmbeddedResultStore.ts`: `save()`, `exists()` en eenmalige `claim()` in DynamoDB
+- `src/shared/VerIdEmbeddedResultStore.ts`: `save()`, `exists()` en `claim()` in DynamoDB
 - `src/app/veridwebhook/veridWebhook.lambda.ts`: de webhook-lambda
 - `src/app/login/loginRequestHandler.ts`: route `veridSession`, `startEmbeddedSession()`
 - `src/app/auth/AuthRequestHandler.ts`: `handleVerIdEmbeddedStatus()`

@@ -104,6 +104,25 @@ describe('setupVerIdEmbedded', () => {
     expect(t2.err().textContent).toBe(ERROR_TEXT);
   });
 
+  test('a server error while polling is retried, up to 3 times', async () => {
+    const f = jest.fn()
+      .mockResolvedValueOnce(json({ sessionContext: 'ctx' }))
+      .mockResolvedValueOnce(json({ status: 'failed' }, 500))
+      .mockResolvedValueOnce(json({}, 503))
+      .mockResolvedValueOnce(json({ status: 'completed', redirect: '/' }));
+    const t = setup(f);
+    await t.click();
+    await t.fire('onComplete');
+    expect(t.navigate).toHaveBeenCalledWith('/');
+
+    const down = jest.fn().mockResolvedValueOnce(json({ sessionContext: 'ctx' })).mockResolvedValue(json({}, 500));
+    const t2 = setup(down);
+    await t2.click();
+    await t2.fire('onComplete');
+    expect(down).toHaveBeenCalledTimes(4); // Session and 3 polls
+    expect(t2.err().textContent).toBe(ERROR_TEXT);
+  });
+
   test('failed status, a non-OK response and polling timeout show the error', async () => {
     for (const status of [json({ status: 'failed' }), json({}, 500), { ok: false, status: 500, json: async () => { throw new Error('x'); } } as any]) {
       const f = jest.fn().mockResolvedValueOnce(json({ sessionContext: 'ctx' })).mockResolvedValue(status);

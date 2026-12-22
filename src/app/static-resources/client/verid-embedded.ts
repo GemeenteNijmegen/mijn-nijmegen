@@ -6,6 +6,7 @@ import { mountVeridEmbeddedComponent } from '@ver-id/embedded-browser-client';
 const ERROR_TEXT = 'Inloggen met uw ID Wallet is niet gelukt. Probeer het opnieuw.';
 const POLL_ATTEMPTS = 30;
 const POLL_INTERVAL_MS = 1000;
+const MAX_SERVER_ERRORS = 3;
 const JSON_HEADERS = { Accept: 'application/json' };
 
 export interface VerIdEmbeddedDeps {
@@ -43,14 +44,16 @@ export function setupVerIdEmbedded(doc: Document, deps: VerIdEmbeddedDeps): void
     errorEl.textContent = ERROR_TEXT;
   };
 
-  /** Poll the status endpoint. An unexpected answer counts as failed, a network error is retried. */
+  /** Poll the status endpoint. A network error is retried, a server error a few times. Any other unexpected answer counts as failed. */
   async function poll(): Promise<string | undefined> {
+    let serverErrors = 0;
     for (let i = 0; i < POLL_ATTEMPTS; i++) {
       if (i > 0) {
         await deps.sleep(POLL_INTERVAL_MS);
       }
       try {
         const response = await deps.fetch('/login/verid/status', { credentials: 'same-origin', headers: JSON_HEADERS });
+        if (response.status >= 500 && ++serverErrors < MAX_SERVER_ERRORS) { continue; }
         if (!response.ok) { return undefined; }
         const body = await response.json();
         if (body.status === 'completed' && typeof body.redirect === 'string') { return body.redirect; }

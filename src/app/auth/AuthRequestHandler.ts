@@ -119,6 +119,10 @@ export class AuthRequestHandler {
   async handleVerIdEmbeddedStatus(): Promise<ApiGatewayV2Response> {
     const session = new Session(this.config.cookies, this.config.dynamoDBClient);
     await session.init();
+    if (session.isLoggedIn() === true) {
+      // An earlier poll logged in and its cookie arrived, but the browser could not read the answer
+      return Response.json({ status: 'completed', redirect: '/' });
+    }
     if (session.sessionId === false || session.getValue('provider') !== Provider.VerIdEmbedded
       || !this.config.verIdEmbeddedAuthenticator) {
       logger.warn('VerID embedded status without a matching session', { provider: Provider.VerIdEmbedded });

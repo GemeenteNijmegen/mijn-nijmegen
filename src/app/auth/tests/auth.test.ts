@@ -219,6 +219,15 @@ describe('VerID embedded status endpoint', () => {
     expect(data.identifier.S).toBe('900222670');
   });
 
+  test('an already logged-in session gives completed without claiming', async () => {
+    setupSessionResponse(true);
+    const claim = jest.fn();
+    const result = await statusHandler(claim).handleVerIdEmbeddedStatus();
+    expect(JSON.parse(result.body!)).toEqual({ status: 'completed', redirect: '/' });
+    expect(claim).not.toHaveBeenCalled();
+    expect(ddbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+  });
+
   test('an already used result gives failed and no logged-in session', async () => {
     setupSession('IDWallet', 'verid-embedded');
     const claim = jest.fn().mockResolvedValue({ status: 'failed', reason: 'already_used' });

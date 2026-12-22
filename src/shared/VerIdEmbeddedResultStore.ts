@@ -13,8 +13,14 @@ export interface VerIdEmbeddedResultStoreProps {
 }
 
 /**
+ * How long a claimed result can be claimed again. When the response to the poll is lost (e.g. switching
+ * back from the wallet app) the browser polls again with its old cookie, and must still be logged in.
+ */
+const RECLAIM_SECONDS = 60;
+
+/**
  * Keeps the outcome of an embedded login between the webhook lambda and the poll in the
- * auth lambda, keyed by the VerID state. A result is written once and claimed once.
+ * auth lambda, keyed by the VerID state. A result is written once and can be claimed for a short time.
  */
 export class VerIdEmbeddedResultStore {
   private readonly client: DynamoDBDocumentClient;
@@ -60,8 +66,9 @@ export class VerIdEmbeddedResultStore {
   }
 
   /**
-   * Take the result for a state. Completed results can be claimed once; the record stays
-   * (marked consumed) so a webhook redelivery still sees it.
+   * Take the result for a state. A completed result can be claimed until {@link RECLAIM_SECONDS} after
+   * the first claim. Only the browser with the session cookie of this login gets here, so a repeated claim
+   * is the same browser. The record stays until its ttl so a webhook redelivery still sees it.
    */
   async claim(state: string): Promise<VerIdEmbeddedResult | 'pending'> {
     const response = await this.client.send(new GetCommand({
@@ -76,15 +83,15 @@ export class VerIdEmbeddedResultStore {
     if (result.status === 'failed') {
       return result;
     }
+    const now = Math.floor(Date.now() / 1000);
     try {
       await this.client.send(new UpdateCommand({
         TableName: this.tableName,
         Key: this.key(state),
-        // The BSN is not needed any more once claimed: drop it from the record in the same write
-        UpdateExpression: 'SET consumed = :true REMOVE #result.bsn',
-        ConditionExpression: 'attribute_not_exists(consumed)',
-        ExpressionAttributeNames: { '#result': 'result' },
-        ExpressionAttributeValues: { ':true': true },
+        // Keep the time of the first claim: claiming again does not extend the window
+        UpdateExpression: 'SET claimedAt = if_not_exists(claimedAt, :now)',
+        ConditionExpression: 'attribute_not_exists(claimedAt) OR claimedAt > :oldest',
+        ExpressionAttributeValues: { ':now': now, ':oldest': now - RECLAIM_SECONDS },
       }));
     } catch (error) {
       if (isConditionalCheckFailed(error)) {

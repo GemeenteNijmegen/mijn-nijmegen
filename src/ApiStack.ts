@@ -1,7 +1,9 @@
 import { aws_secretsmanager, CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { Alarm, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { AttributeType, BillingMode, Table, TableEncryption } from 'aws-cdk-lib/aws-dynamodb';
+import { FilterPattern, MetricFilter } from 'aws-cdk-lib/aws-logs';
 import { ISecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { IStringParameter, StringParameter } from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
@@ -348,7 +350,34 @@ export class ApiStack extends Stack implements Configurable {
       },
     });
     this.grantVerIdEmbeddedAccess(webhookFunction.lambda);
+    this.monitorVerIdWebhookSignature(webhookFunction);
     return webhookFunction;
+  }
+
+  /**
+   * With a wrong webhook secret every embedded login fails, but the lambda only logs a warning: the endpoint
+   * is public, so a single bad signature is no error. Alarm when it keeps happening. Requests without a
+   * signature (scanners) are logged as InvalidAssertionError and do not count.
+   */
+  private monitorVerIdWebhookSignature(webhookFunction: ApiFunction) {
+    const metricFilter = new MetricFilter(this, 'verid-webhook-signature-filter', {
+      logGroup: webhookFunction.lambda.logGroup,
+      metricNamespace: `${Statics.projectName}/${webhookFunction.node.id}`,
+      metricName: 'InvalidSignatures',
+      filterPattern: FilterPattern.anyTerm('AuthorizationResponseError'),
+      metricValue: '1',
+    });
+    metricFilter.applyRemovalPolicy(RemovalPolicy.DESTROY);
+
+    const alarm = new Alarm(this, 'verid-webhook-signature-alarm', {
+      metric: metricFilter.metric({ statistic: 'sum', period: Duration.minutes(15) }),
+      evaluationPeriods: 1,
+      threshold: 5,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
+      alarmName: 'VerID webhook invalid signatures',
+      alarmDescription: 'VerID webhooks are rejected because of an invalid signature (5 or more in 15 minutes). Check that the webhook secret matches the one in VerID Studio.',
+    });
+    alarm.applyRemovalPolicy(RemovalPolicy.DESTROY);
   }
 
   private mtlsConfig() {

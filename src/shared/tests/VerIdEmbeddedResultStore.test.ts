@@ -50,15 +50,17 @@ describe('VerIdEmbeddedResultStore', () => {
     expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(0);
   });
 
-  test('claim returns a completed result once', async () => {
+  test('claim can be repeated shortly after the first one (lost response), not later', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { result: { status: 'completed', bsn: '900222670' } } });
-    ddbMock.on(UpdateCommand).resolvesOnce({}).rejects(conditionFailed());
+    ddbMock.on(UpdateCommand).resolvesOnce({}).resolvesOnce({}).rejects(conditionFailed());
+    expect(await store().claim('s1')).toEqual({ status: 'completed', bsn: '900222670' });
     expect(await store().claim('s1')).toEqual({ status: 'completed', bsn: '900222670' });
     expect(await store().claim('s1')).toEqual({ status: 'failed', reason: 'already_used' });
     const input = ddbMock.commandCalls(UpdateCommand)[0].args[0].input;
-    expect(input.UpdateExpression).toBe('SET consumed = :true REMOVE #result.bsn');
-    expect(input.ExpressionAttributeNames).toEqual({ '#result': 'result' });
-    expect(input.ConditionExpression).toBe('attribute_not_exists(consumed)');
+    expect(input.UpdateExpression).toBe('SET claimedAt = if_not_exists(claimedAt, :now)');
+    expect(input.ConditionExpression).toBe('attribute_not_exists(claimedAt) OR claimedAt > :oldest');
+    const values = input.ExpressionAttributeValues!;
+    expect(values[':now'] - values[':oldest']).toBe(60);
   });
 
   test('an expired item counts as missing', async () => {

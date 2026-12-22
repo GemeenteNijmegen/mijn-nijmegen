@@ -224,6 +224,19 @@ test('The VerID webhook lambda has no access to the sessions table', () => {
   dynamoResources.forEach(resource => expect(resource).toMatch(/veridcachetable/));
 });
 
+test('Repeated invalid webhook signatures trigger an alarm, only with the flag', () => {
+  const off = apiTemplateOf(config);
+  const on = apiTemplateOf({ ...config, useVerIdEmbedded: true });
+  const metric = { MetricName: 'InvalidSignatures' };
+  off.resourcePropertiesCountIs('AWS::CloudWatch::Alarm', metric, 0);
+  on.hasResourceProperties('AWS::CloudWatch::Alarm', { ...metric, Threshold: 5, Period: 900, TreatMissingData: 'notBreaching' });
+  // The name the webhook lambda logs as reason (see VerIdEmbeddedAuthenticator)
+  on.hasResourceProperties('AWS::Logs::MetricFilter', {
+    FilterPattern: '"AuthorizationResponseError"',
+    MetricTransformations: [Match.objectLike(metric)],
+  });
+});
+
 test('VerIdEmbeddedParametersExist', () => {
   const app = new App();
   const stack = new ParameterStack(app, 'test', { configuration: config });
