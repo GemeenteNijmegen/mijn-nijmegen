@@ -37,6 +37,11 @@
       "type": "build"
     },
     {
+      "name": "@jest/globals",
+      "version": "^30",
+      "type": "build"
+    },
+    {
       "name": "@playwright/test",
       "type": "build"
     },

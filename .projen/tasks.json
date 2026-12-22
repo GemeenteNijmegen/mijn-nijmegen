@@ -922,6 +922,7 @@
             "@gemeentenijmegen/semantic-html",
             "@gemeentenijmegen/web-components",
             "@glen/jest-raw-loader",
+            "@jest/globals",
             "@playwright/test",
             "@stylistic/eslint-plugin",
             "@types/aws-lambda",

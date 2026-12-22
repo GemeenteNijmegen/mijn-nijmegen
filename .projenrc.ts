@@ -53,6 +53,7 @@ const project = new GemeenteNijmegenCdkApp({
     // Test en build tooling
     '@aws-sdk/client-ssm',
     '@glen/jest-raw-loader',
+    '@jest/globals@^30',
     '@playwright/test',
     '@ver-id/embedded-browser-client',
     'aws-sdk-client-mock',

@@ -1,4 +1,5 @@
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { jest } from '@jest/globals';
 import { mockClient } from 'aws-sdk-client-mock';
 
 // The SDK is loaded with a native dynamic import(), which jest only intercepts through
