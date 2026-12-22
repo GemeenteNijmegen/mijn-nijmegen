@@ -1,6 +1,7 @@
 import { ApiGatewayV2Response } from '@gemeentenijmegen/apigateway-http/lib/V2/Response';
 import { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { logger } from '../../shared/Logger';
+import { Provider } from '../../shared/Provider';
 import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
 import { verIdEmbeddedAuthenticatorFromEnv } from '../../shared/VerIdEmbeddedFromEnv';
 
@@ -32,7 +33,7 @@ export async function handler(
     return { statusCode };
   } catch (err) {
     // 500 makes VerID retry the webhook
-    logger.error('Error occurred while handling VerID webhook', { provider: 'verid-embedded', error: err });
+    logger.error('Error occurred while handling VerID webhook', { provider: Provider.VerIdEmbedded, error: err });
     return { statusCode: 500 };
   }
 }

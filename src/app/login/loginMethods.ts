@@ -1,4 +1,5 @@
 import { OpenIDConnect } from '../../shared/OpenIDConnect';
+import { Provider } from '../../shared/Provider';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
 import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
 
@@ -8,7 +9,7 @@ export interface LoginStart {
   /** Stored in the session and compared on the callback */
   state: string;
   /** The callback follows the provider that started the login, not its own configuration */
-  provider?: string;
+  provider?: Provider;
 }
 
 export interface LoginMethod {
@@ -85,7 +86,7 @@ export function loginMethods(props: LoginMethodsProps): LoginMethod[] {
       group: 'self',
       // VerID generates the state itself (the PKCE verifier is stored under it)
       // Without the redirect authenticator /login?method=IDWallet has no start and goes back to /login
-      start: verIdAuthenticator && (async () => ({ ...(await verIdAuthenticator.start()), provider: 'verid' })),
+      start: verIdAuthenticator && (async () => ({ ...(await verIdAuthenticator.start()), provider: Provider.VerId })),
       embedded: verIdEmbeddedAuthenticator !== undefined,
     });
   }

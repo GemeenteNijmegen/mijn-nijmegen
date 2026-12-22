@@ -8,6 +8,7 @@ import { HaalCentraalApi } from '../../shared/HaalCentraalApi';
 import { logger } from '../../shared/Logger';
 import { OpenIDConnect, OpenIDConnectResult } from '../../shared/OpenIDConnect';
 import { OpenKlantApi } from '../../shared/OpenKlantApi';
+import { Provider } from '../../shared/Provider';
 import { Organisation, Person, User } from '../../shared/User';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
 import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
@@ -85,7 +86,7 @@ export class AuthRequestHandler {
     try {
       logger.debug('Finishing login', { provider });
       let user;
-      if (provider === 'verid') {
+      if (provider === Provider.VerId) {
         user = await this.userFromVerIdLogin(state);
       } else {
         user = this.userFromAuthResult(await this.config.OpenIdConnect.authorize(this.config.fullUrl, state));
@@ -118,9 +119,9 @@ export class AuthRequestHandler {
   async handleVerIdEmbeddedStatus(): Promise<ApiGatewayV2Response> {
     const session = new Session(this.config.cookies, this.config.dynamoDBClient);
     await session.init();
-    if (session.sessionId === false || session.getValue('provider') !== 'verid-embedded'
+    if (session.sessionId === false || session.getValue('provider') !== Provider.VerIdEmbedded
       || !this.config.verIdEmbeddedAuthenticator) {
-      logger.warn('VerID embedded status without a matching session', { provider: 'verid-embedded' });
+      logger.warn('VerID embedded status without a matching session', { provider: Provider.VerIdEmbedded });
       return Response.json({ status: 'failed' });
     }
     const result = await this.config.verIdEmbeddedAuthenticator.claim(session.getValue('state'));
@@ -128,17 +129,17 @@ export class AuthRequestHandler {
       return Response.json({ status: 'pending' });
     }
     if (result.status === 'failed') {
-      logger.warn('VerID embedded login failed', { provider: 'verid-embedded', reason: result.reason });
+      logger.warn('VerID embedded login failed', { provider: Provider.VerIdEmbedded, reason: result.reason });
       return Response.json({ status: 'failed' });
     }
     try {
       const user = new Person(new Bsn(result.bsn), { haalCentraal: this.config.haalCentraalApi });
       await this.logIn(session, user);
     } catch (error: any) {
-      logger.error('Creating the logged-in session failed', { provider: 'verid-embedded', error });
+      logger.error('Creating the logged-in session failed', { provider: Provider.VerIdEmbedded, error });
       return Response.json({ status: 'failed' }, 500);
     }
-    logger.info('auth succesful', { provider: 'verid-embedded' });
+    logger.info('auth succesful', { provider: Provider.VerIdEmbedded });
     return Response.json({ status: 'completed', redirect: '/' }, 200, [session.getCookie({ sameSite: 'lax' })]);
   }
 
@@ -182,7 +183,7 @@ export class AuthRequestHandler {
       throw Error('Login was started with VerID but VerID is not available');
     }
     const bsn = await this.config.verIdAuthenticator.finish(this.config.fullUrl, state);
-    logger.info('auth succesful', { provider: 'verid' });
+    logger.info('auth succesful', { provider: Provider.VerId });
     return new Person(bsn, { haalCentraal: this.config.haalCentraalApi });
   }
 

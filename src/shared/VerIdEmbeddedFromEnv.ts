@@ -2,6 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { AWS } from '@gemeentenijmegen/utils';
 import { logger } from './Logger';
+import { Provider } from './Provider';
 import { testNinBlocked } from './VerIdAuthenticator';
 import { VerIdEmbeddedAuthenticator } from './VerIdEmbeddedAuthenticator';
 import { VerIdEmbeddedResultStore } from './VerIdEmbeddedResultStore';
@@ -20,7 +21,7 @@ export async function verIdEmbeddedAuthenticatorFromEnv(): Promise<VerIdEmbedded
     return undefined;
   }
   if (testNinBlocked()) {
-    logger.error('VerID scope testNin (demo wallets) is not allowed in this environment, VerID embedded login is not available', { provider: 'verid-embedded' });
+    logger.error('VerID scope testNin (demo wallets) is not allowed in this environment, VerID embedded login is not available', { provider: Provider.VerIdEmbedded });
     return undefined;
   }
   try {
@@ -40,10 +41,10 @@ export async function verIdEmbeddedAuthenticatorFromEnv(): Promise<VerIdEmbedded
       }),
     });
     const results = new VerIdEmbeddedResultStore({ client: documentClient, tableName: process.env.VERID_CACHE_TABLE!, ttlSeconds: 600 });
-    logger.debug('VerID embedded authenticator ready', { provider: 'verid-embedded', scope: process.env.VERID_SCOPE, issuerUri: process.env.VERID_ISSUER_URI, clientId: process.env.VERID_EMBEDDED_CLIENT_ID, webhookUrl: process.env.VERID_EMBEDDED_WEBHOOK_URL });
+    logger.debug('VerID embedded authenticator ready', { provider: Provider.VerIdEmbedded, scope: process.env.VERID_SCOPE, issuerUri: process.env.VERID_ISSUER_URI, clientId: process.env.VERID_EMBEDDED_CLIENT_ID, webhookUrl: process.env.VERID_EMBEDDED_WEBHOOK_URL });
     return new VerIdEmbeddedAuthenticator({ client, results, scope: process.env.VERID_SCOPE });
   } catch (error) {
-    logger.error('VerID embedded is enabled but could not be set up, embedded login is not available', { provider: 'verid-embedded', error });
+    logger.error('VerID embedded is enabled but could not be set up, embedded login is not available', { provider: Provider.VerIdEmbedded, error });
     return undefined;
   }
 }

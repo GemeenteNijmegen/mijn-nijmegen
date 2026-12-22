@@ -1,5 +1,6 @@
 import type { OpenIdJwtPayload, VeridEmbeddedAuthenticationClient } from '@ver-id/embedded-node-client';
 import { logger } from './Logger';
+import { Provider } from './Provider';
 import { bsnFromVerIdPayload, hasTestNin } from './VerIdAuthenticator';
 import { VerIdEmbeddedResult, VerIdEmbeddedResultStore } from './VerIdEmbeddedResultStore';
 
@@ -15,7 +16,7 @@ export interface VerIdEmbeddedAuthenticatorProps {
 }
 
 /** On every log line, so embedded logins can be found in the login, webhook and auth lambdas */
-const provider = 'verid-embedded';
+const provider = Provider.VerIdEmbedded;
 
 /** What the webhook lambda answers: 204 done (no retry), 401 not from VerID, 500 retry */
 export type WebhookOutcome = { statusCode: 204 | 401 | 500 };

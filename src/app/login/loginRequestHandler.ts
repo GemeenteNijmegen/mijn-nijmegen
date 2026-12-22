@@ -7,6 +7,7 @@ import { Session } from '@gemeentenijmegen/session';
 import { LoginMethod, loginMethods, LoginMethodsProps } from './loginMethods';
 import * as loginTemplate from './templates/login.mustache';
 import { logger } from '../../shared/Logger';
+import { Provider } from '../../shared/Provider';
 import { render } from '../../shared/render';
 import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
 
@@ -42,7 +43,7 @@ export class LoginRequestHandler {
   ): Promise<ApiGatewayV2Response> {
     if (params.route === 'veridSession' && this.verIdEmbeddedAuthenticator && !this.originAllowed(params.origin)) {
       // A POST that changes state (it sets a session cookie): only the portal itself may do this
-      logger.warn('Embedded VerID session requested from a disallowed origin', { provider: 'verid-embedded' });
+      logger.warn('Embedded VerID session requested from a disallowed origin', { provider: Provider.VerIdEmbedded });
       return Response.json({ error: 'forbidden' }, 403);
     }
 
@@ -109,14 +110,14 @@ export class LoginRequestHandler {
     try {
       started = await this.verIdEmbeddedAuthenticator.start();
     } catch (error) {
-      logger.error('Starting an embedded VerID session failed', { provider: 'verid-embedded', error });
+      logger.error('Starting an embedded VerID session failed', { provider: Provider.VerIdEmbedded, error });
       return Response.json({ error: 'unavailable' }, 503);
     }
     await session.createSession({
       loggedin: { BOOL: false },
       state: { S: started.state },
       method: { S: 'IDWallet' },
-      provider: { S: 'verid-embedded' },
+      provider: { S: Provider.VerIdEmbedded },
     });
     return Response.json({ sessionContext: started.sessionContext }, 200, session.getCookie({ sameSite: 'lax' }));
   }
