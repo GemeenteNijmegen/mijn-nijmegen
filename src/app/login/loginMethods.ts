@@ -1,3 +1,4 @@
+import { LoginMethodName } from '../../shared/LoginMethodName';
 import { OpenIDConnect } from '../../shared/OpenIDConnect';
 import { Provider } from '../../shared/Provider';
 import { VerIdAuthenticator } from '../../shared/VerIdAuthenticator';
@@ -14,7 +15,7 @@ export interface LoginStart {
 
 export interface LoginMethod {
   /** Used in /login?method=<name> and as the name of the logo */
-  name: string;
+  name: LoginMethodName;
   /** Shown on the button */
   label: string;
   /** Log in as yourself or on behalf of someone else */
@@ -73,7 +74,7 @@ export function loginMethods(props: LoginMethodsProps): LoginMethod[] {
 
   if (digidScope) {
     methods.push({
-      name: 'digid',
+      name: LoginMethodName.Digid,
       label: 'DigiD',
       group: 'self',
       start: () => startOidc(oidc, `${oidcScope} ${digidScope}`),
@@ -81,7 +82,7 @@ export function loginMethods(props: LoginMethodsProps): LoginMethod[] {
   }
   if (verIdAuthenticator || verIdEmbeddedAuthenticator) {
     methods.push({
-      name: 'IDWallet',
+      name: LoginMethodName.IDWallet,
       label: 'ID Wallet',
       group: 'self',
       // VerID generates the state itself (the PKCE verifier is stored under it)
@@ -92,7 +93,7 @@ export function loginMethods(props: LoginMethodsProps): LoginMethod[] {
   }
   if (eHerkenningScope) {
     methods.push({
-      name: 'eherkenning',
+      name: LoginMethodName.EHerkenning,
       label: 'eHerkenning',
       group: 'self',
       start: () => startOidc(oidc, `${oidcScope} ${eHerkenningScope}`),
@@ -101,12 +102,12 @@ export function loginMethods(props: LoginMethodsProps): LoginMethod[] {
   if (props.useGemachtigd) {
     methods.push(
       {
-        name: 'walletGemachtigd',
+        name: LoginMethodName.WalletGemachtigd,
         label: 'ID Wallet',
         group: 'onBehalf',
         start: async () => ({ url: '/gemachtigd/login?method=IDWallet', state: oidc.generateState() }),
       },
-      { name: 'digidMachtigen', label: 'DigiD machtigen', group: 'onBehalf' },
+      { name: LoginMethodName.DigidMachtigen, label: 'DigiD machtigen', group: 'onBehalf' },
     );
   }
   return methods;

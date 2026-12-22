@@ -7,6 +7,7 @@ import { Session } from '@gemeentenijmegen/session';
 import { LoginMethod, loginMethods, LoginMethodsProps } from './loginMethods';
 import * as loginTemplate from './templates/login.mustache';
 import { logger } from '../../shared/Logger';
+import { LoginMethodName } from '../../shared/LoginMethodName';
 import { Provider } from '../../shared/Provider';
 import { render } from '../../shared/render';
 import { VerIdEmbeddedAuthenticator } from '../../shared/VerIdEmbeddedAuthenticator';
@@ -116,7 +117,7 @@ export class LoginRequestHandler {
     await session.createSession({
       loggedin: { BOOL: false },
       state: { S: started.state },
-      method: { S: 'IDWallet' },
+      method: { S: LoginMethodName.IDWallet },
       provider: { S: Provider.VerIdEmbedded },
     });
     return Response.json({ sessionContext: started.sessionContext }, 200, session.getCookie({ sameSite: 'lax' }));

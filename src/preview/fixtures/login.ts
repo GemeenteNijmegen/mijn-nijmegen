@@ -1,3 +1,5 @@
+import { LoginMethodName } from '../../shared/LoginMethodName';
+
 export const loginData = {
   title: 'Inloggen',
   showGroupNames: true, // false only applies when there is only one group
@@ -5,16 +7,16 @@ export const loginData = {
     {
       groupName: 'Voor mezelf',
       authMethods: [
-        { methodName: 'digid', methodNiceName: 'DigiD' },
-        { methodName: 'IDWallet', methodNiceName: 'ID Wallet' },
-        { methodName: 'eherkenning', methodNiceName: 'eHerkenning' },
+        { methodName: LoginMethodName.Digid, methodNiceName: 'DigiD' },
+        { methodName: LoginMethodName.IDWallet, methodNiceName: 'ID Wallet' },
+        { methodName: LoginMethodName.EHerkenning, methodNiceName: 'eHerkenning' },
       ],
     },
     {
       groupName: 'Namens iemand anders',
       authMethods: [
-        { methodName: 'walletGemachtigd', methodNiceName: 'ID Wallet' },
-        { methodName: 'digidMachtigen', methodNiceName: 'DigiD machtigen' },
+        { methodName: LoginMethodName.WalletGemachtigd, methodNiceName: 'ID Wallet' },
+        { methodName: LoginMethodName.DigidMachtigen, methodNiceName: 'DigiD machtigen' },
       ],
     },
   ],

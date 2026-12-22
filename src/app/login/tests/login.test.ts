@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DynamoDBClient, GetItemCommand, GetItemCommandOutput, PutItemCommand } from '@aws-sdk/client-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
+import { LoginMethodName } from '../../../shared/LoginMethodName';
 import { LoginRequestHandler } from '../loginRequestHandler';
 
 const ddbMock = mockClient(DynamoDBClient);
@@ -337,6 +338,12 @@ describe('Test login page and urls', () => {
       fs.writeFile(path.join(__dirname, 'output', 'test.html'), result.body.replace(new RegExp('href="/static', 'g'), 'href="../../../static-resources/static'), () => { });
     }
   });
+});
+
+test('Every login name has a logo (the button shows static/images/<name>.svg)', () => {
+  for (const name of Object.values(LoginMethodName)) {
+    expect(fs.existsSync(path.join(__dirname, '../../static-resources/static/images', `${name}.svg`))).toBe(true);
+  }
 });
 
 test('No redirect if session cookie doesn\'t exist', async () => {

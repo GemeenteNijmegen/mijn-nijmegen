@@ -7,6 +7,8 @@ import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { ApiClient } from '../../../shared/ApiClient';
 import { HaalCentraalApi } from '../../../shared/HaalCentraalApi';
+import { LoginMethodName } from '../../../shared/LoginMethodName';
+import { Provider } from '../../../shared/Provider';
 import { AuthRequestHandler, AuthRequestHandlerProps } from '../AuthRequestHandler';
 
 // Package import openid-client does not work to module stuff.
@@ -105,7 +107,7 @@ function setupSessionResponse(loggedin: boolean) {
   ddbMock.on(GetItemCommand).resolves(getItemOutput);
 }
 
-function setupSession(method: string, provider?: string) {
+function setupSession(method: LoginMethodName, provider?: Provider) {
   ddbMock.on(GetItemCommand).resolves({
     Item: { data: { M: { loggedin: { BOOL: false }, state: { S: 'verid-state' }, method: { S: method }, ...(provider && { provider: { S: provider } }) } } },
   });
